@@ -1,8 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Line, LineChart, Tooltip, XAxis, YAxis } from 'recharts'
 import ChartContainer from './ChartContainer.jsx'
-import PeriodPicker from './PeriodPicker.jsx'
-import { analyzeFitnessFreshness, analyzePerformance } from '../domain/performanceAnalysis.js'
+import { analyzePerformance } from '../domain/performanceAnalysis.js'
 
 function percent(value) {
   return value == null ? '—' : `${value > 0 ? '+' : ''}${Math.round(value)}%`
@@ -102,128 +101,12 @@ function PerformanceCard({ title, value, details, information, indicator }) {
   )
 }
 
-function FreshnessInfoDialog({ onClose }) {
-  return (
-    <PerformanceInfoDialog
-      title="Condizione fisica, affaticamento e forma"
-      information={{
-        meaning: 'La condizione fisica rappresenta il carico accumulato nel tempo, l’affaticamento il carico recente e la forma la differenza tra i due valori.',
-        calculation: 'Il carico giornaliero usa durata e tempo trascorso nelle zone cardiache. Condizione fisica e affaticamento sono medie esponenziali del carico, rispettivamente su 42 e 7 giorni. La forma è condizione fisica meno affaticamento.',
-        interpretation: 'Una forma più alta indica meno affaticamento rispetto alla condizione accumulata. Una forma più bassa indica un carico recente maggiore e quindi possibile stanchezza.',
-        caveat: 'È un modello stimato da Rundat, ispirato al modello impulso-risposta di Banister. Non replica l’algoritmo proprietario di Strava e non è una valutazione medica.',
-      }}
-      onClose={onClose}
-    />
-  )
-}
-
-function FreshnessChart({ analysis, onInfo }) {
-  const [visibleSeries, setVisibleSeries] = useState({
-    fatigue: true,
-    form: true,
-  })
-  const current = analysis.current
-  if (!current) return null
-  return (
-    <article className="panel performance-freshness-panel">
-      <div className="performance-freshness-heading">
-        <div>
-          <p className="eyebrow">Fitness &amp; Freshness</p>
-          <div className="performance-section-title">
-            <h3>Condizione fisica e forma</h3>
-            <button
-              type="button"
-              className="comparison-info-button insight-info-button"
-              onClick={onInfo}
-              aria-label="Informazioni su condizione fisica, affaticamento e forma"
-              title="Come viene calcolato"
-            >
-              i
-            </button>
-          </div>
-          <p>Il rapporto tra carico accumulato, affaticamento recente e forma.</p>
-        </div>
-        <PeriodPicker
-          value={analysis.period}
-          onChange={analysis.onPeriodChange}
-          activities={analysis.activities}
-          idPrefix="freshness-period"
-          dateRange={{ start: analysis.start, end: analysis.end }}
-          className="performance-freshness-picker"
-        />
-      </div>
-      <div className="performance-freshness-summary">
-        <div><span>Condizione fisica</span><strong>{current.fitness}</strong></div>
-        <div><span>Affaticamento</span><strong>{current.fatigue}</strong></div>
-        <div><span>Forma fisica</span><strong>{current.form > 0 ? '+' : ''}{current.form}</strong></div>
-      </div>
-      <div className="performance-freshness-toggles" role="group" aria-label="Serie visibili nel grafico">
-        <label>
-          <input
-            type="checkbox"
-            checked={visibleSeries.fatigue}
-            onChange={(event) => setVisibleSeries((currentVisibility) => ({
-              ...currentVisibility,
-              fatigue: event.target.checked,
-            }))}
-          />
-          <span className="performance-freshness-toggle-dot fatigue" aria-hidden="true" />
-          Affaticamento
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            checked={visibleSeries.form}
-            onChange={(event) => setVisibleSeries((currentVisibility) => ({
-              ...currentVisibility,
-              form: event.target.checked,
-            }))}
-          />
-          <span className="performance-freshness-toggle-dot form" aria-hidden="true" />
-          Forma fisica
-        </label>
-      </div>
-      <div className="performance-freshness-chart">
-        <ChartContainer>
-          <LineChart data={analysis.data} margin={{ top: 12, right: 18, left: 0, bottom: 0 }}>
-            <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
-            <XAxis dataKey="label" tickLine={false} axisLine={false} minTickGap={34} />
-            <YAxis tickLine={false} axisLine={false} width={38} />
-            <Tooltip
-              labelFormatter={(value) => value}
-              formatter={(value, name) => [
-                value,
-                name === 'fitness'
-                  ? 'Condizione fisica'
-                  : name === 'fatigue' ? 'Affaticamento' : 'Forma fisica',
-              ]}
-            />
-            <Line type="monotone" dataKey="fitness" stroke="#ef5b24" strokeWidth={2.5} dot={false} />
-            {visibleSeries.fatigue && (
-              <Line type="monotone" dataKey="fatigue" stroke="#9b9b9b" strokeWidth={2} dot={false} />
-            )}
-            {visibleSeries.form && (
-              <Line type="monotone" dataKey="form" stroke="#286b70" strokeWidth={2} dot={false} />
-            )}
-          </LineChart>
-        </ChartContainer>
-      </div>
-    </article>
-  )
-}
-
-function PerformanceOverview({ activities, racePredictions }) {
+function PerformanceOverview({ activities }) {
   const [showStrainInfo, setShowStrainInfo] = useState(false)
-  const [freshnessPeriod, setFreshnessPeriod] = useState({ amount: 12, unit: 'month' })
   const analysis = useMemo(
-    () => analyzePerformance(activities, racePredictions),
-    [activities, racePredictions],
+    () => analyzePerformance(activities),
+    [activities],
   )
-  const freshness = useMemo(
-    () => analyzeFitnessFreshness(activities, freshnessPeriod),
-    [activities, freshnessPeriod],
-  )
-  const [showFreshnessInfo, setShowFreshnessInfo] = useState(false)
   const { summary, buckets } = analysis
   const loadRatio = summary.chronicLoad > 0 ? summary.latestLoad / summary.chronicLoad : 1
   const loadPosition = Math.max(0, Math.min(100, loadRatio * 50))
@@ -243,16 +126,6 @@ function PerformanceOverview({ activities, racePredictions }) {
           <h2>Carico e prestazione</h2>
         </div>
       </div>
-      <FreshnessChart
-        analysis={{
-          ...freshness,
-          period: freshnessPeriod,
-          onPeriodChange: setFreshnessPeriod,
-          activities,
-        }}
-        onInfo={() => setShowFreshnessInfo(true)}
-      />
-      {showFreshnessInfo && <FreshnessInfoDialog onClose={() => setShowFreshnessInfo(false)} />}
       <div className="performance-cards">
         <PerformanceCard
           title="Carico recente"

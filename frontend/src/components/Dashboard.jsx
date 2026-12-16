@@ -13,6 +13,7 @@ import {
 } from 'recharts'
 import ChartContainer from './ChartContainer.jsx'
 import HeartRateZonePanel from './HeartRateZonePanel.jsx'
+import LatestActivitySplits from './LatestActivitySplits.jsx'
 import LatestActivityRoute from './LatestRunRoute.jsx'
 import PeriodPicker from './PeriodPicker.jsx'
 import RunningVisualAnalysis from './RunningVisualAnalysis.jsx'
@@ -35,7 +36,6 @@ import {
 } from '../domain/dashboardAnalysis.js'
 import {
   normalizePeriod,
-  periodAmountLimit,
   periodRange,
 } from '../domain/periods.js'
 
@@ -534,10 +534,7 @@ function ActivityScatterPoint({ cx, cy, payload, onSelect, latest = false }) {
 function EffortScatter({ historical, latest }) {
   const referenceDate = new Date(latest.startTimeLocal)
   const pickerActivities = [...historical, latest]
-  const [period, setPeriod] = useState(() => ({
-    amount: periodAmountLimit('year', pickerActivities, referenceDate),
-    unit: 'year',
-  }))
+  const [period, setPeriod] = useState({ amount: 1, unit: 'year' })
   const [selectedActivity, setSelectedActivity] = useState(null)
   const normalizedPeriod = normalizePeriod(period, pickerActivities, referenceDate)
   const selectedRange = periodRange(normalizedPeriod, 0, referenceDate)
@@ -735,12 +732,6 @@ function Dashboard({ activities }) {
       : `${Math.abs(Math.round(regularityValue))} s/km ${
           regularityValue < 0 ? 'più veloce' : 'più lenta'
         } della mediana`
-  const positiveSignals = [
-    comparisonStatus(analysis.latestHr, analysis.paceReferenceHr, true),
-    comparisonStatus(latestPaceSeconds, referencePaceAtHr, true),
-    comparisonStatus(latestPaceSeconds, referencePaceAtDistance, true),
-    comparisonStatus(analysis.latestEfficiency, analysis.efficiencyReference, false),
-  ].filter((status) => status?.tone === 'positive').length
 
   return (
     <div className="page-stack">
@@ -759,22 +750,18 @@ function Dashboard({ activities }) {
         />
       </section>
 
-      <section className="analysis-verdict running-verdict">
-        <div>
-          <span>Lettura sintetica</span>
-          <strong>
-            {positiveSignals >= 3
-              ? 'Segnali di miglioramento solidi'
-              : positiveSignals >= 1
-                ? 'Alcuni segnali positivi'
-                : 'Prestazione in linea o da consolidare'}
-          </strong>
-        </div>
-        <p>
-          {positiveSignals} indicatori positivi su 4 · confronto basato
-          {analysis.usedRecentWindow ? ' sugli ultimi 12 mesi' : ' su tutto lo storico disponibile'}.
-        </p>
-      </section>
+      <LatestActivitySplits
+        activityId={analysis.latest.activityId}
+        activityLabel="corsa"
+        sport="running"
+      />
+
+      <HeartRateZonePanel
+        latest={analysis.latest}
+        historical={analysis.historical}
+        activityLabel="corsa"
+        titleId="running-heart-rate-zone-title"
+      />
 
       <section className="comparison-grid" aria-label="Confronti dell’ultima corsa">
         <ComparisonChart
@@ -1122,13 +1109,6 @@ function Dashboard({ activities }) {
           }}
         />
       </section>
-
-      <HeartRateZonePanel
-        latest={analysis.latest}
-        historical={analysis.historical}
-        activityLabel="corsa"
-        titleId="running-heart-rate-zone-title"
-      />
 
       <EffortScatter historical={analysis.allPrevious} latest={analysis.latest} />
 

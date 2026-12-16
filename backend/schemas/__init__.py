@@ -1,23 +1,25 @@
 from .models import (
+    ActivityLap,
     ActivityRoute,
+    ActivitySplits,
     ActivitySummary,
     DashboardSummary,
     GarminDiagnosticMetric,
     GarminDiagnosticRun,
     HeartRateZone,
-    RacePrediction,
     RoutePoint,
     SyncRun,
 )
 
 __all__ = [
+    "ActivityLap",
     "ActivityRoute",
+    "ActivitySplits",
     "ActivitySummary",
     "DashboardSummary",
     "GarminDiagnosticMetric",
     "GarminDiagnosticRun",
     "HeartRateZone",
-    "RacePrediction",
     "RoutePoint",
     "SyncRun",
 ]

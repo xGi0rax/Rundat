@@ -16,6 +16,7 @@ import {
 } from 'recharts'
 import ChartContainer from './ChartContainer.jsx'
 import HeartRateZonePanel from './HeartRateZonePanel.jsx'
+import LatestActivitySplits from './LatestActivitySplits.jsx'
 import LatestActivityRoute from './LatestRunRoute.jsx'
 import PeriodPicker from './PeriodPicker.jsx'
 import {
@@ -479,13 +480,6 @@ function Cycling({ activities }) {
     )
   }
 
-  const positiveSignals = [
-    comparisonStatus(analysis.latestHeartRate, analysis.speedReferenceHeartRate, true),
-    comparisonStatus(analysis.latestSpeed, analysis.heartRateReferenceSpeed, false),
-    comparisonStatus(analysis.latestSpeed, analysis.distanceReferenceSpeed, false),
-    comparisonStatus(analysis.latestEfficiency, analysis.efficiencyReference, false),
-  ].filter((status) => status?.tone === 'positive').length
-
   return (
     <div className="page-stack">
       <section className="page-heading latest-analysis-heading cycling-heading">
@@ -503,20 +497,19 @@ function Cycling({ activities }) {
         />
       </section>
 
-      <section className="analysis-verdict cycling-verdict">
-        <div>
-          <span>Lettura sintetica</span>
-          <strong>
-            {positiveSignals >= 3
-              ? 'Segnali di miglioramento solidi'
-              : positiveSignals >= 1 ? 'Alcuni segnali positivi' : 'Uscita in linea o da consolidare'}
-          </strong>
-        </div>
-        <p>
-          {positiveSignals} indicatori positivi su 4 · confronto basato
-          {analysis.usedRecentWindow ? ' sugli ultimi 12 mesi' : ' su tutto lo storico disponibile'}.
-        </p>
-      </section>
+      <LatestActivitySplits
+        activityId={analysis.latest.activityId}
+        activityLabel="uscita in bici"
+        sport="cycling"
+      />
+
+      <HeartRateZonePanel
+        latest={analysis.latest}
+        historical={analysis.historical}
+        activityLabel="uscita in bici"
+        titleId="cycling-heart-rate-zone-title"
+        sport="cycling"
+      />
 
       <section className="comparison-grid" aria-label="Confronti dell’ultima uscita in bici">
         <ComparisonCard
@@ -575,14 +568,6 @@ function Cycling({ activities }) {
           rangeLabel="tutte le uscite con velocità e frequenza cardiaca valide"
         />
       </section>
-
-      <HeartRateZonePanel
-        latest={analysis.latest}
-        historical={analysis.historical}
-        activityLabel="uscita in bici"
-        titleId="cycling-heart-rate-zone-title"
-        sport="cycling"
-      />
 
       <CyclingCharts activities={activities} latest={analysis.latest} />
     </div>

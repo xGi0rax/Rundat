@@ -53,62 +53,7 @@ function formatBucketLabel(date) {
   return date.toLocaleDateString('it-IT', { day: '2-digit', month: 'short' }).replace('.', '')
 }
 
-function formatFreshnessLabel(date) {
-  return date.toLocaleDateString('it-IT', { day: '2-digit', month: 'short' }).replace('.', '')
-}
-
-function exponentialAverage(previous, value, days) {
-  return previous + ((value - previous) / days)
-}
-
-export function analyzeFitnessFreshness(activities, period, now = new Date()) {
-  const visibleStart = new Date(now)
-  if (period.unit === 'week') visibleStart.setDate(visibleStart.getDate() - (period.amount * 7))
-  else if (period.unit === 'year') visibleStart.setFullYear(visibleStart.getFullYear() - period.amount)
-  else visibleStart.setMonth(visibleStart.getMonth() - period.amount)
-  visibleStart.setHours(0, 0, 0, 0)
-
-  const calculationStart = new Date(visibleStart)
-  calculationStart.setDate(calculationStart.getDate() - 42)
-  const end = new Date(now)
-  end.setHours(23, 59, 59, 999)
-  const loadsByDay = new Map()
-
-  activities.forEach((activity) => {
-    const date = activityDate(activity)
-    if (!date || date < calculationStart || date > end) return
-    const key = localDateKey(date)
-    loadsByDay.set(key, (loadsByDay.get(key) || 0) + activityLoad(activity))
-  })
-
-  const points = []
-  let fitness = 0
-  let fatigue = 0
-  for (const cursor = new Date(calculationStart); cursor <= end; cursor.setDate(cursor.getDate() + 1)) {
-    const load = loadsByDay.get(localDateKey(cursor)) || 0
-    fitness = exponentialAverage(fitness, load, 42)
-    fatigue = exponentialAverage(fatigue, load, 7)
-    if (cursor >= visibleStart) {
-      points.push({
-        date: localDateKey(cursor),
-        label: formatFreshnessLabel(cursor),
-        load: Math.round(load),
-        fitness: Number(fitness.toFixed(1)),
-        fatigue: Number(fatigue.toFixed(1)),
-        form: Number((fitness - fatigue).toFixed(1)),
-      })
-    }
-  }
-
-  return {
-    data: points,
-    current: points.at(-1) || null,
-    start: visibleStart,
-    end,
-  }
-}
-
-export function analyzePerformance(activities, racePredictions = [], weeks = 12) {
+export function analyzePerformance(activities, weeks = 12) {
   const end = new Date()
   end.setHours(23, 59, 59, 999)
   const start = beginningOfWeek(new Date(end.getFullYear(), end.getMonth(), end.getDate() - ((weeks - 1) * 7)))
@@ -242,14 +187,6 @@ export function analyzePerformance(activities, racePredictions = [], weeks = 12)
   for (let index = values.length - 1; index >= 0 && values[index].activeDays > 0; index -= 1) {
     consecutiveActiveWeeks += 1
   }
-  const predictionChanges = ['5k', '10k', 'halfMarathon', 'marathon'].map((key) => {
-    const series = racePredictions
-      .filter((item) => item.granularity === 'monthly' && Number(item[key]) > 0)
-      .sort((first, second) => first.date.localeCompare(second.date))
-    const first = series.at(-2)?.[key]
-    const last = series.at(-1)?.[key]
-    return { key, change: first && last ? ((last - first) / first) * 100 : null }
-  })
 
   return {
     buckets: values.map((bucket) => {
@@ -291,7 +228,6 @@ export function analyzePerformance(activities, racePredictions = [], weeks = 12)
       efficiencyChange: latest?.efficiency && previous?.efficiency
         ? ((latest.efficiency - previous.efficiency) / previous.efficiency) * 100
         : null,
-      predictionChanges,
     },
   }
 }

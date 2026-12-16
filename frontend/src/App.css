@@ -4219,7 +4219,8 @@ tbody tr:hover {
     height: 170px;
   }
 
-  .effort-map-panel .panel-heading {
+  .effort-map-panel .panel-heading,
+  .training-calendar-panel .training-calendar-heading {
     display: grid;
   }
 
@@ -4725,6 +4726,328 @@ tbody tr:hover {
   .combined-zone-history-chart {
     height: 280px;
   }
+
+  .splits-chart-toolbar {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .splits-chart {
+    height: 230px;
+    padding-inline: 16px;
+  }
+
+  .strava-splits {
+    padding-inline: 16px;
+  }
+
+  .strava-splits-header {
+    display: none;
+  }
+
+  .strava-splits-row {
+    grid-template-columns: auto auto 1fr;
+    grid-template-areas:
+      "lap dist metrics"
+      "pace bar bar";
+    gap: 8px 12px;
+    padding-block: 12px;
+  }
+
+  .strava-splits-lap {
+    grid-area: lap;
+  }
+
+  .strava-splits-distance {
+    grid-area: dist;
+    font-size: 0.78rem;
+  }
+
+  .strava-splits-pace {
+    grid-area: pace;
+  }
+
+  .strava-splits-bar-area {
+    grid-area: bar;
+  }
+
+  .strava-splits-metrics {
+    display: flex;
+    grid-area: metrics;
+    justify-self: end;
+    gap: 10px;
+    font-size: 0.78rem;
+  }
+
+  .strava-splits-footer {
+    grid-template-columns: auto auto 1fr;
+    grid-template-areas:
+      "lap dist pace"
+      "dur dur metrics";
+    gap: 8px 12px;
+  }
+
+  .strava-splits-duration {
+    grid-area: dur;
+  }
+}
+
+.splits-panel {
+  overflow: hidden;
+  --splits-pace-color: #345f9d;
+  --splits-hr-color: #b5533c;
+  --splits-cadence-color: #315e3b;
+}
+
+:root[data-theme="dark"] .splits-panel {
+  --splits-pace-color: #639ae8;
+  --splits-hr-color: #e47c65;
+  --splits-cadence-color: #74bc82;
+}
+
+.splits-heading-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.splits-count-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--ink);
+  background: var(--surface-soft);
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.splits-loading-state {
+  min-height: 180px;
+}
+
+.splits-chart-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 16px 26px 8px;
+}
+
+.splits-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.splits-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.splits-legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+}
+
+.splits-mode-switch {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-soft);
+}
+
+.splits-mode-switch button {
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 7px;
+  color: var(--muted);
+  background: transparent;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: color 140ms ease, background 140ms ease;
+}
+
+.splits-mode-switch button.active {
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow: 0 2px 6px rgba(30, 42, 33, 0.08);
+}
+
+.splits-chart {
+  height: 250px;
+  padding: 6px 24px 18px;
+}
+
+.splits-tooltip {
+  min-width: 196px;
+  padding: 11px 13px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow: 0 10px 26px rgba(24, 34, 27, 0.14);
+}
+
+.splits-tooltip-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.85rem;
+}
+
+.splits-tooltip-header span {
+  padding: 2px 7px;
+  border-radius: 999px;
+  color: var(--accent-dark);
+  background: var(--accent-soft);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.splits-tooltip-metrics {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+}
+
+.splits-tooltip-metrics > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  font-size: 0.8rem;
+}
+
+.splits-tooltip-metrics dt {
+  color: var(--muted);
+}
+
+.splits-tooltip-metrics dd {
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.splits-phase-tag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  color: var(--accent-dark);
+  background: var(--accent-soft);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.strava-splits {
+  padding: 6px 26px 22px;
+  border-top: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+
+.strava-splits-header,
+.strava-splits-row,
+.strava-splits-footer {
+  display: grid;
+  grid-template-columns: 44px 74px 66px minmax(140px, 1fr) 68px 76px;
+  align-items: center;
+  gap: 14px;
+}
+
+.strava-splits-header {
+  padding: 12px 6px 10px;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.strava-splits-rows {
+  display: grid;
+  gap: 2px;
+}
+
+.strava-splits-row {
+  padding: 7px 6px;
+  border-radius: 10px;
+  color: var(--ink);
+  font-size: 0.9rem;
+  transition: background 120ms ease;
+}
+
+.strava-splits-row:hover {
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+
+.strava-splits-lap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.strava-splits-distance {
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+
+.strava-splits-pace strong {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.strava-splits-bar-area {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.strava-splits-bar {
+  display: block;
+  height: 22px;
+  border-radius: 6px;
+  background: var(--splits-pace-color);
+  transition: width 220ms ease;
+}
+
+.strava-splits-metrics {
+  display: contents;
+}
+
+.strava-splits-metric {
+  color: var(--ink);
+}
+
+.strava-splits-right {
+  text-align: right;
+}
+
+.strava-splits-footer {
+  margin-top: 8px;
+  padding: 12px 6px 2px;
+  border-top: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 0.86rem;
+}
+
+.strava-splits-duration {
+  color: var(--muted);
+  font-size: 0.8rem;
 }
 
 @media (prefers-reduced-motion: reduce) {

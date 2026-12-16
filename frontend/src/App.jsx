@@ -176,7 +176,6 @@ function App() {
   const [data, setData] = useState({
     dashboard: null,
     activities: [],
-    racePredictions: [],
   })
   const [status, setStatus] = useState('checking')
   const [error, setError] = useState('')
@@ -237,13 +236,11 @@ function App() {
     // Controller del caricamento attività, utile per evitare aggiornamenti tardivi.
     const controller = new AbortController()
 
-    Promise.all([
-      fetchJson('/api/activities', { signal: controller.signal }),
-      fetchJson('/api/race-predictions', { signal: controller.signal }),
-    ]).then(([activities, racePredictions]) => {
-      setData((current) => ({ ...current, activities, racePredictions }))
-      setStatus('success')
-    })
+    fetchJson('/api/activities', { signal: controller.signal })
+      .then((activities) => {
+        setData((current) => ({ ...current, activities }))
+        setStatus('success')
+      })
       .catch((reason) => {
         if (reason.name !== 'AbortError') {
           if (reason.status === 401) {
@@ -284,10 +281,7 @@ function App() {
     try {
       // Riepilogo restituito dal backend con conteggi e zone cardio importate.
       const result = await fetchJson('/api/sync/garmin', { method: 'POST' })
-      const [activities, racePredictions] = await Promise.all([
-        fetchJson('/api/activities'),
-        fetchJson('/api/race-predictions'),
-      ])
+      const activities = await fetchJson('/api/activities')
       const changed = result.insertedCount + result.updatedCount
       const zonesMessage = result.hrZoneCount > 0
         ? ` Zone cardio aggiunte a ${result.hrZoneCount} attività.`
@@ -295,7 +289,7 @@ function App() {
       const message = changed > 0
         ? `${result.insertedCount} nuove, ${result.updatedCount} aggiornate.${zonesMessage}`
         : zonesMessage || 'Tutto aggiornato: nessuna nuova attività o zona cardio.'
-      setData({ dashboard: null, activities, racePredictions })
+      setData({ dashboard: null, activities })
       setSyncState({ status: 'success', message })
     } catch (reason) {
       if (reason.status === 401) {
@@ -404,7 +398,6 @@ function App() {
               <Running
                 activities={runningActivities}
                 allActivities={data.activities}
-                racePredictions={data.racePredictions}
               />
             )}
           </Suspense>

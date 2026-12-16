@@ -249,19 +249,6 @@ def _common_schema_statements(sync_run_id: str) -> tuple[str, ...]:
         ON activities(start_time_local DESC)
         """,
         """
-        CREATE TABLE IF NOT EXISTS race_predictions (
-            prediction_date TEXT NOT NULL,
-            granularity TEXT NOT NULL CHECK (granularity IN ('daily', 'monthly')),
-            five_k_seconds DOUBLE PRECISION,
-            ten_k_seconds DOUBLE PRECISION,
-            half_marathon_seconds DOUBLE PRECISION,
-            marathon_seconds DOUBLE PRECISION,
-            raw_data TEXT NOT NULL,
-            synced_at TEXT NOT NULL,
-            PRIMARY KEY (prediction_date, granularity)
-        )
-        """,
-        """
         CREATE TABLE IF NOT EXISTS garmin_form_diagnostics (
             metric TEXT NOT NULL,
             snapshot_date TEXT NOT NULL,
@@ -309,6 +296,17 @@ def _common_schema_statements(sync_run_id: str) -> tuple[str, ...]:
             FOREIGN KEY (activity_id) REFERENCES activities(activity_id) ON DELETE CASCADE
         )
         """,
+        """
+        CREATE TABLE IF NOT EXISTS activity_splits (
+            activity_id BIGINT PRIMARY KEY,
+            status TEXT NOT NULL CHECK (status IN ('success', 'unavailable', 'failed')),
+            laps_data TEXT NOT NULL,
+            lap_count INTEGER NOT NULL DEFAULT 0 CHECK (lap_count >= 0),
+            error_message TEXT,
+            synced_at TEXT NOT NULL,
+            FOREIGN KEY (activity_id) REFERENCES activities(activity_id) ON DELETE CASCADE
+        )
+        """,
         f"""
         CREATE TABLE IF NOT EXISTS sync_runs (
             id {sync_run_id},
@@ -349,7 +347,7 @@ def _postgres_schema_statements() -> tuple[str, ...]:
                 "activity_hr_zones",
                 "activity_hr_zone_sync",
                 "activity_routes",
-                "race_predictions",
+                "activity_splits",
                 "garmin_form_diagnostics",
                 "sync_runs",
                 "garmin_token_store",

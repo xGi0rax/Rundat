@@ -10,9 +10,8 @@ import {
 import ChartContainer from './ChartContainer.jsx'
 import PeriodPicker from './PeriodPicker.jsx'
 import PerformanceOverview from './PerformanceOverview.jsx'
-import { formatDate, formatDistance, formatDuration, formatPaceDecimal } from '../utils/formatters.js'
+import { formatDate, formatDistance, formatPaceDecimal } from '../utils/formatters.js'
 import { periodStart } from '../domain/periods.js'
-import { racePredictionDistances } from '../domain/racePredictions.js'
 
 const trendGranularities = [
   { value: 'week', label: 'Settimana' },
@@ -465,166 +464,8 @@ function TrendChart({ metric: baseMetric, data, granularity }) {
   )
 }
 
-function formatPredictionChange(value) {
-  if (value == null || !Number.isFinite(value)) return '—'
-  return `${value > 0 ? '+' : ''}${Math.round(value)}%`
-}
-
-function predictionSummary(predictions, key) {
-  const series = predictions
-    .filter((prediction) => Number(prediction[key]) > 0)
-    .sort((first, second) => first.date.localeCompare(second.date))
-  const latest = series.at(-1)
-  if (!latest) return { latest: null, best: null, change30: null, change90: null }
-  const latestValue = Number(latest[key])
-  const latestDate = new Date(`${latest.date}T00:00:00`)
-  const baseline = (days) => {
-    const target = new Date(latestDate)
-    target.setDate(target.getDate() - days)
-    return series.filter((prediction) => new Date(`${prediction.date}T00:00:00`) <= target).at(-1)
-  }
-  const change = (days) => {
-    const previous = baseline(days)
-    return previous ? ((latestValue - Number(previous[key])) / Number(previous[key])) * 100 : null
-  }
-  return {
-    latest: latestValue,
-    best: Math.min(...series.map((prediction) => Number(prediction[key]))),
-    change30: change(30),
-    change90: change(90),
-  }
-}
-
-// Gestisce race prediction trend.
-function RacePredictionTrend({ activities, racePredictions, periodStartDate, granularity }) {
-  const start = periodStartDate
-  const end = new Date()
-  const buckets = aggregateTrends(activities, start, end, granularity)
-  const sourceGranularity = granularity === 'week' ? 'daily' : 'monthly'
-  const sourcePredictions = racePredictions
-    .filter((prediction) => prediction.granularity === sourceGranularity)
-    .sort((first, second) => first.date.localeCompare(second.date))
-  const data = buckets.map((bucket) => {
-    const bucketStart = new Date(`${bucket.date}T00:00:00`)
-    const bucketEnd = granularity === 'week'
-      ? new Date(bucketStart.getFullYear(), bucketStart.getMonth(), bucketStart.getDate() + 7)
-      : granularity === 'month'
-        ? new Date(bucketStart.getFullYear(), bucketStart.getMonth() + 1, 1)
-        : new Date(bucketStart.getFullYear() + 1, 0, 1)
-    const matchingPredictions = sourcePredictions.filter((prediction) => {
-      const date = new Date(`${prediction.date}T00:00:00`)
-      return date >= bucketStart && date < bucketEnd
-    })
-    const prediction = matchingPredictions.at(-1)
-    return {
-      date: bucket.date,
-      '5k': prediction?.['5k'] ?? null,
-      '10k': prediction?.['10k'] ?? null,
-      halfMarathon: prediction?.halfMarathon ?? null,
-      marathon: prediction?.marathon ?? null,
-    }
-  })
-  const distances = racePredictionDistances()
-  const monthlyPredictions = racePredictions.filter((prediction) => prediction.granularity === 'monthly')
-  const predictionSummaries = Object.fromEntries(
-    distances.map((distance) => [distance.key, predictionSummary(monthlyPredictions, distance.key)]),
-  )
-  const hasData = data.some((point) => distances.some((distance) => point[distance.key] != null))
-
-  return (
-    <article className="panel prediction-trend-panel">
-      <div className="panel-heading prediction-trend-heading">
-        <div>
-          <p className="eyebrow">Previsioni di gara</p>
-          <div className="trend-title-row">
-            <h2>Andamento delle previsioni</h2>
-          </div>
-        </div>
-        <div className="prediction-legend" aria-label="Legenda delle distanze previste">
-          {distances.map((distance) => (
-            <span key={distance.key}>
-              <i style={{ backgroundColor: distance.color }} aria-hidden="true" />
-              {distance.label}
-            </span>
-          ))}
-        </div>
-      </div>
-      {hasData ? (
-        <>
-          <div className="prediction-trend-chart">
-            <ChartContainer>
-              <LineChart data={data} margin={{ top: 16, right: 22, left: 4, bottom: 0 }}>
-                <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
-                <XAxis
-                  dataKey="date"
-                  tickFormatter={(value) => trendTickLabel(value, granularity, data.length > 12)}
-                  tickLine={false}
-                  axisLine={false}
-                  minTickGap={36}
-                />
-                <YAxis
-                  orientation="right"
-                  tickFormatter={formatDuration}
-                  tickLine={false}
-                  axisLine={false}
-                  width={64}
-                  domain={['auto', 'auto']}
-                  reversed
-                />
-                <Tooltip
-                  itemSorter={(first, second) => (
-                    (distances.findIndex((distance) => distance.key === first?.dataKey) < 0
-                      ? distances.length
-                      : distances.findIndex((distance) => distance.key === first?.dataKey))
-                    - (distances.findIndex((distance) => distance.key === second?.dataKey) < 0
-                      ? distances.length
-                      : distances.findIndex((distance) => distance.key === second?.dataKey))
-                  )}
-                  formatter={(value, name) => [
-                    formatDuration(value),
-                    distances.find((distance) => distance.key === name)?.label ?? name,
-                  ]}
-                  labelFormatter={(value) => trendPeriodLabel(value, granularity)}
-                />
-                {distances.map((distance) => (
-                  <Line
-                    key={distance.key}
-                    type="monotone"
-                    dataKey={distance.key}
-                    name={distance.key}
-                    stroke={distance.color}
-                    strokeWidth={3}
-                    dot={{ fill: '#ffffff', stroke: distance.color, strokeWidth: 2, r: 3 }}
-                    connectNulls
-                  />
-                ))}
-              </LineChart>
-            </ChartContainer>
-          </div>
-          <div className="prediction-change-list">
-            {distances.map((distance) => (
-              <div key={distance.key} className="prediction-summary">
-                <strong>{distance.label}</strong>
-                <span><small>Ultima</small><b>{formatDuration(predictionSummaries[distance.key].latest)}</b></span>
-                <span><small>Migliore</small><b>{formatDuration(predictionSummaries[distance.key].best)}</b></span>
-                <span><small>30g</small><b>{formatPredictionChange(predictionSummaries[distance.key].change30)}</b></span>
-                <span><small>90g</small><b>{formatPredictionChange(predictionSummaries[distance.key].change90)}</b></span>
-              </div>
-            ))}
-          </div>
-        </>
-      ) : (
-        <div className="prediction-trend-empty">
-          <strong>Dati insufficienti</strong>
-          <p>Sincronizza Garmin per importare lo storico delle previsioni gara.</p>
-        </div>
-      )}
-    </article>
-  )
-}
-
 // Gestisce trends.
-function Trends({ activities, allActivities = activities, racePredictions }) {
+function Trends({ activities, allActivities = activities }) {
   const [period, setPeriod] = useState({ amount: 12, unit: 'month' })
   const [granularity, setGranularity] = useState('week')
   const [excludeEmptyPeriods, setExcludeEmptyPeriods] = useState(false)
@@ -708,15 +549,8 @@ function Trends({ activities, allActivities = activities, racePredictions }) {
         ))}
       </section>
 
-      <RacePredictionTrend
-        activities={activities}
-        racePredictions={racePredictions}
-        periodStartDate={dateRange.start}
-        granularity={granularity}
-      />
       <PerformanceOverview
         activities={allActivities}
-        racePredictions={racePredictions}
       />
     </div>
   )

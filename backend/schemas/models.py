@@ -51,6 +51,30 @@ class ActivityRoute(ApiModel):
     error_message: str | None = Field(default=None, alias="errorMessage")
 
 
+class ActivityLap(ApiModel):
+    lap_index: int = Field(alias="lapIndex", ge=1)
+    distance: float = Field(ge=0)
+    duration: float = Field(ge=0)
+    moving_duration: float | None = Field(default=None, alias="movingDuration", ge=0)
+    average_speed: float | None = Field(default=None, alias="averageSpeed", ge=0)
+    pace: str | None = None
+    pace_decimal: float | None = Field(default=None, alias="paceDecimal", ge=0)
+    average_hr: float | None = Field(default=None, alias="averageHR", ge=0)
+    max_hr: float | None = Field(default=None, alias="maxHR", ge=0)
+    average_cadence: float | None = Field(default=None, alias="averageCadence", ge=0)
+    elevation_gain: float | None = Field(default=None, alias="elevationGain")
+    elevation_loss: float | None = Field(default=None, alias="elevationLoss")
+    intensity_type: str | None = Field(default=None, alias="intensityType")
+
+
+class ActivitySplits(ApiModel):
+    activity_id: int = Field(alias="activityId")
+    status: Literal["success", "unavailable", "failed", "pending"]
+    laps: list[ActivityLap] = Field(default_factory=list)
+    lap_count: int = Field(alias="lapCount", ge=0)
+    error_message: str | None = Field(default=None, alias="errorMessage")
+
+
 class DashboardSummary(ApiModel):
     total_activities: int = Field(alias="totalActivities", ge=0)
     total_distance_km: float = Field(alias="totalDistanceKm", ge=0)
@@ -58,15 +82,6 @@ class DashboardSummary(ApiModel):
     average_pace: str | None = Field(default=None, alias="averagePace")
     average_pace_decimal: float | None = Field(default=None, alias="averagePaceDecimal", ge=0)
     latest_activity: ActivitySummary | None = Field(default=None, alias="latestActivity")
-
-
-class RacePrediction(ApiModel):
-    date: str
-    granularity: Literal["daily", "monthly"]
-    five_k: float | None = Field(default=None, alias="5k", ge=0)
-    ten_k: float | None = Field(default=None, alias="10k", ge=0)
-    half_marathon: float | None = Field(default=None, alias="halfMarathon", ge=0)
-    marathon: float | None = Field(default=None, ge=0)
 
 
 class GarminDiagnosticMetric(ApiModel):

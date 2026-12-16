@@ -5,6 +5,7 @@ from typing import Any
 
 from config import CSV_FILE
 from domain.activity_route import parse_gpx_route
+from domain.activity_splits import parse_garmin_splits
 from domain.sync_normalizers import (
     SUPPORTED_ACTIVITY_TYPES,
     clean_value as _clean_value,
@@ -18,15 +19,15 @@ from services.activity_route_repository import (
     route_needs_sync,
     save_activity_route,
 )
+from services.activity_splits_repository import (
+    save_activity_splits,
+    splits_needs_sync,
+)
 from services.database import connect
 from services.hr_zone_repository import (
     activity_ids_missing_hr_zones,
     mark_activity_hr_zones_failed,
     replace_activity_hr_zones,
-)
-from services.race_prediction_repository import (
-    normalize_garmin_predictions,
-    upsert_race_predictions,
 )
 from services.garmin_form_diagnostic_repository import (
     list_diagnostic_metrics,
@@ -132,6 +133,7 @@ def sync_garmin(db_path: Path | None = None) -> dict[str, Any]:
         counts["zones"] = 0
         for activity_type in ("running", "cycling"):
             _sync_latest_activity_route(client, activity_type, db_path)
+            _sync_latest_activity_splits(client, activity_type, db_path)
         for activity_id in activity_ids_missing_hr_zones(
             MAX_HR_ZONE_FETCHES_PER_SYNC,
             db_path,
@@ -154,7 +156,6 @@ def sync_garmin(db_path: Path | None = None) -> dict[str, Any]:
                     error,
                 )
                 mark_activity_hr_zones_failed(activity_id, str(error), db_path)
-        _sync_race_predictions(client, db_path)
         return _finish_run(run_id, "success", counts, db_path=db_path)
     except Exception as error:
         _finish_run(run_id, "failed", error_message=str(error), db_path=db_path)
@@ -212,28 +213,6 @@ def diagnose_garmin_form(
     return {"days": days, "metrics": list_diagnostic_metrics(db_path)}
 
 
-def _sync_race_predictions(client: Any, db_path: Path | None = None) -> None:
-    """Scarica lo storico giornaliero e mensile delle previsioni Garmin."""
-    today = datetime.now().date()
-    start = today - timedelta(days=365)
-    for granularity in ("daily", "monthly"):
-        try:
-            payload = client.get_race_predictions(
-                start.isoformat(),
-                today.isoformat(),
-                granularity,
-            )
-            normalized = normalize_garmin_predictions(payload, granularity)
-            if normalized:
-                upsert_race_predictions(normalized, db_path)
-        except Exception as error:
-            LOGGER.warning(
-                "Garmin race predictions unavailable for %s data: %s",
-                granularity,
-                error,
-            )
-
-
 def _sync_latest_activity_route(
     client: Any,
     activity_type: str,
@@ -267,6 +246,44 @@ def _sync_latest_activity_route(
             error,
         )
         save_activity_route(
+            activity_id,
+            [],
+            "failed",
+            str(error),
+            db_path,
+        )
+
+
+def _sync_latest_activity_splits(
+    client: Any,
+    activity_type: str,
+    db_path: Path | None = None,
+) -> None:
+    """Scarica e salva gli split per lap dell'ultima attività del tipo richiesto."""
+    activity_id = latest_activity_id(activity_type, db_path)
+    if activity_id is None or not splits_needs_sync(activity_id, db_path):
+        return
+    try:
+        raw_splits = client.get_activity_splits(str(activity_id))
+        laps = parse_garmin_splits(raw_splits)
+        if laps:
+            save_activity_splits(activity_id, laps, "success", db_path=db_path)
+        else:
+            save_activity_splits(
+                activity_id,
+                [],
+                "unavailable",
+                "Garmin non ha restituito parziali per questa attività.",
+                db_path,
+            )
+    except Exception as error:
+        LOGGER.warning(
+            "Splits unavailable for latest %s activity %s: %s",
+            activity_type,
+            activity_id,
+            error,
+        )
+        save_activity_splits(
             activity_id,
             [],
             "failed",

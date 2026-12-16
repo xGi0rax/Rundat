@@ -13,7 +13,7 @@ function initialSection() {
     : 'analytics'
 }
 
-function Running({ activities, allActivities, racePredictions }) {
+function Running({ activities, allActivities }) {
   const [section, setSection] = useState(initialSection)
 
   const selectSection = (nextSection) => {
@@ -51,7 +51,6 @@ function Running({ activities, allActivities, racePredictions }) {
         <Trends
           activities={activities}
           allActivities={allActivities}
-          racePredictions={racePredictions}
         />
       ) : (
         <Analytics activities={activities} />

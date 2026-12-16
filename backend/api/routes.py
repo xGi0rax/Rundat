@@ -9,16 +9,16 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from config import get_access_token
 from schemas import (
     ActivityRoute,
+    ActivitySplits,
     ActivitySummary,
     DashboardSummary,
     GarminDiagnosticRun,
-    RacePrediction,
     SyncRun,
 )
 from services.activity_route_repository import get_activity_route
+from services.activity_splits_repository import get_activity_splits
 from services.activity_service import get_activities, get_dashboard
 from services.database import connect
-from services.race_prediction_repository import list_race_predictions
 from services.sync_service import (
     diagnose_garmin_form,
     list_sync_runs,
@@ -86,6 +86,19 @@ def activity_route_endpoint(activity_id: int):
 
 
 @router.get(
+    "/activities/{activity_id}/splits",
+    response_model=ActivitySplits,
+    dependencies=[Depends(require_access_token)],
+)
+def activity_splits_endpoint(activity_id: int):
+    """Restituisce gli split divisi per lap associati all'attività richiesta."""
+    try:
+        return get_activity_splits(activity_id)
+    except LookupError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+
+
+@router.get(
     "/dashboard",
     response_model=DashboardSummary,
     dependencies=[Depends(require_access_token)],
@@ -93,18 +106,6 @@ def activity_route_endpoint(activity_id: int):
 def dashboard_endpoint():
     """Restituisce i dati aggregati mostrati nella dashboard."""
     return get_dashboard()
-
-
-@router.get(
-    "/race-predictions",
-    response_model=list[RacePrediction],
-    dependencies=[Depends(require_access_token)],
-)
-def race_predictions_endpoint(
-    granularity: str | None = Query(default=None, pattern="^(daily|monthly)$"),
-):
-    """Restituisce lo storico delle previsioni calcolate da Garmin."""
-    return list_race_predictions(granularity)
 
 
 @router.post(
