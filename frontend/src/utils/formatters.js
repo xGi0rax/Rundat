@@ -60,3 +60,12 @@ export function formatPaceDecimal(value) {
   const seconds = totalSeconds % 60
   return `${minutes}:${String(seconds).padStart(2, '0')}`
 }
+
+// Formatta la velocità in km/h.
+export function formatSpeed(value) {
+  if (value == null || !Number.isFinite(Number(value)) || Number(value) <= 0) return '—'
+  return `${Number(value).toLocaleString('it-IT', {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  })} km/h`
+}

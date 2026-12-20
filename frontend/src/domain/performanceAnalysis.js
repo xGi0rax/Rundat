@@ -1,3 +1,5 @@
+import { beginningOfWeek, localDateKey } from '../utils/dateUtils.js'
+
 const zoneWeights = [1, 1.5, 2, 3, 4]
 
 function activityDistanceKm(activity) {
@@ -9,18 +11,6 @@ function activityDistanceKm(activity) {
 function activityDate(activity) {
   const date = new Date(activity.startTimeLocal)
   return Number.isNaN(date.getTime()) ? null : date
-}
-
-function localDateKey(date) {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
-}
-
-function beginningOfWeek(date) {
-  const result = new Date(date)
-  const day = (result.getDay() + 6) % 7
-  result.setDate(result.getDate() - day)
-  result.setHours(0, 0, 0, 0)
-  return result
 }
 
 function activityLoad(activity) {
@@ -53,8 +43,8 @@ function formatBucketLabel(date) {
   return date.toLocaleDateString('it-IT', { day: '2-digit', month: 'short' }).replace('.', '')
 }
 
-export function analyzePerformance(activities, weeks = 12) {
-  const end = new Date()
+export function analyzePerformance(activities, weeks = 12, now = new Date()) {
+  const end = new Date(now)
   end.setHours(23, 59, 59, 999)
   const start = beginningOfWeek(new Date(end.getFullYear(), end.getMonth(), end.getDate() - ((weeks - 1) * 7)))
   const buckets = []

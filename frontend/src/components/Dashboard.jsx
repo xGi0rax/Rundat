@@ -11,6 +11,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
+import ActivityDetailModal from './ActivityDetailModal.jsx'
 import ChartContainer from './ChartContainer.jsx'
 import HeartRateZonePanel from './HeartRateZonePanel.jsx'
 import LatestActivitySplits from './LatestActivitySplits.jsx'
@@ -435,65 +436,6 @@ function LatestRunSummary({ activity }) {
   )
 }
 
-// Gestisce activity detail dialog.
-function ActivityDetailDialog({ activity, onClose }) {
-  const pace = paceMinutes(activity)
-
-  useEffect(() => {
-    // Gestisce close on escape.
-    const closeOnEscape = (event) => {
-      if (event.key === 'Escape') onClose()
-    }
-    document.addEventListener('keydown', closeOnEscape)
-    return () => document.removeEventListener('keydown', closeOnEscape)
-  }, [onClose])
-
-  const details = [
-    ['Distanza', formatDistance(distanceKm(activity))],
-    ['Durata', formatDuration(activity.duration)],
-    ['Passo medio', pace ? `${formatPaceDecimal(pace)} /km` : '—'],
-    ['FC media', formatHeartRate(activity.averageHR)],
-    ['FC massima', formatHeartRate(activity.maxHR)],
-    ['Dislivello', Number.isFinite(Number(activity.elevationGain))
-      ? `${Math.round(Number(activity.elevationGain)).toLocaleString('it-IT')} m`
-      : '—'],
-    ['Calorie', Number.isFinite(Number(activity.calories))
-      ? `${Math.round(Number(activity.calories)).toLocaleString('it-IT')} kcal`
-      : '—'],
-  ]
-
-  return (
-    <div className="info-modal-backdrop" onMouseDown={onClose}>
-      <section
-        className="info-modal activity-detail-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="activity-detail-title"
-        onMouseDown={(event) => event.stopPropagation()}
-      >
-        <header className="info-modal-header">
-          <div>
-            <p className="eyebrow">Dettagli attività</p>
-            <h2 id="activity-detail-title">{activity.activityName || 'Corsa'}</h2>
-            <p>{formatDate(activity.startTimeLocal, 'long')}</p>
-          </div>
-          <button type="button" className="modal-close" onClick={onClose} aria-label="Chiudi">
-            ×
-          </button>
-        </header>
-        <div className="activity-detail-grid">
-          {details.map(([label, value]) => (
-            <div key={label}>
-              <span>{label}</span>
-              <strong>{value}</strong>
-            </div>
-          ))}
-        </div>
-      </section>
-    </div>
-  )
-}
-
 // Gestisce activity scatter point.
 function ActivityScatterPoint({ cx, cy, payload, onSelect, latest = false }) {
   // Gestisce open details.
@@ -530,6 +472,186 @@ function ActivityScatterPoint({ cx, cy, payload, onSelect, latest = false }) {
   )
 }
 
+// Slider doppio per selezionare un intervallo di distanza (in km).
+function DistanceRangeSlider({
+  minBound,
+  maxBound,
+  value,
+  onChange,
+  onReset,
+  step = 0.5,
+  matchCount,
+}) {
+  const [minValue, maxValue] = value
+  const span = Math.max(step, maxBound - minBound)
+  const leftPercent = ((minValue - minBound) / span) * 100
+  const rightPercent = ((maxValue - minBound) / span) * 100
+  const isFiltered = minValue > minBound || maxValue < maxBound
+  const minOnTop = minValue > minBound + (span * 0.5)
+
+  return (
+    <div className="distance-slider-panel">
+      <div className="distance-slider-values">
+        <strong>
+          {minValue.toLocaleString('it-IT', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km
+          {' – '}
+          {maxValue.toLocaleString('it-IT', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km
+        </strong>
+        <span>
+          {matchCount} {matchCount === 1 ? 'corsa' : 'corse'}
+          {isFiltered && (
+            <button type="button" className="distance-slider-reset" onClick={onReset}>
+              Ripristina
+            </button>
+          )}
+        </span>
+      </div>
+      <div className="distance-slider-control">
+        <div className="distance-slider-track" aria-hidden="true">
+          <div
+            className="distance-slider-fill"
+            style={{
+              left: `${leftPercent}%`,
+              width: `${Math.max(0, rightPercent - leftPercent)}%`,
+            }}
+          />
+        </div>
+        <input
+          type="range"
+          min={minBound}
+          max={maxBound}
+          step={step}
+          value={minValue}
+          aria-label="Distanza minima in chilometri"
+          style={{ zIndex: minOnTop ? 3 : 2 }}
+          onChange={(event) => {
+            const nextMin = Math.min(Number(event.target.value), maxValue)
+            onChange([nextMin, maxValue])
+          }}
+        />
+        <input
+          type="range"
+          min={minBound}
+          max={maxBound}
+          step={step}
+          value={maxValue}
+          aria-label="Distanza massima in chilometri"
+          style={{ zIndex: minOnTop ? 2 : 3 }}
+          onChange={(event) => {
+            const nextMax = Math.max(Number(event.target.value), minValue)
+            onChange([minValue, nextMax])
+          }}
+        />
+      </div>
+      <div className="distance-slider-bounds" aria-hidden="true">
+        <span>{minBound.toLocaleString('it-IT')} km</span>
+        <span>{maxBound.toLocaleString('it-IT')} km</span>
+      </div>
+    </div>
+  )
+}
+
+// Tooltip personalizzato leggibile in light e dark mode per gli scatter di sforzo.
+function EffortScatterTooltip({ active, payload, includeDistance = false }) {
+  const point = payload?.[0]?.payload
+  if (!active || !point) return null
+
+  return (
+    <div className="splits-tooltip">
+      <div className="splits-tooltip-header">
+        <strong>{point.name}</strong>
+        <span>{formatDate(point.date)}</span>
+      </div>
+      <dl className="splits-tooltip-metrics">
+        {includeDistance && Number.isFinite(point.distance) && (
+          <div>
+            <dt>Distanza</dt>
+            <dd>{formatDistance(point.distance)}</dd>
+          </div>
+        )}
+        <div>
+          <dt>FC media</dt>
+          <dd>{Number.isFinite(point.heartRate) ? `${Math.round(point.heartRate)} bpm` : '—'}</dd>
+        </div>
+        <div>
+          <dt>Passo</dt>
+          <dd>{Number.isFinite(point.pace) ? `${formatPaceDecimal(point.pace)} /km` : '—'}</dd>
+        </div>
+      </dl>
+    </div>
+  )
+}
+
+// Scatter condiviso per passo e frequenza cardiaca.
+function EffortScatterPlot({
+  historicalData,
+  latestPoint,
+  showLatest,
+  onSelect,
+  includeDistanceInTooltip = false,
+}) {
+  const medianHeartRate = median(historicalData.map((point) => point.heartRate))
+  const medianPace = median(historicalData.map((point) => point.pace))
+
+  return (
+    <div className="effort-map-chart">
+      <ChartContainer>
+        <ScatterChart margin={{ top: 14, right: 28, left: 4, bottom: 10 }}>
+          <CartesianGrid stroke="var(--chart-grid)" />
+          <XAxis
+            type="number"
+            dataKey="heartRate"
+            name="FC media"
+            tickFormatter={(value) => `${Math.round(value)} bpm`}
+            domain={['auto', 'auto']}
+            tickLine={false}
+            axisLine={false}
+          />
+          <YAxis
+            type="number"
+            dataKey="pace"
+            name="Passo"
+            domain={['auto', 'auto']}
+            tickFormatter={(value) => formatPaceDecimal(value)}
+            tickLine={false}
+            axisLine={false}
+            reversed
+            width={54}
+          />
+          <Tooltip
+            cursor={{ strokeDasharray: '4 4' }}
+            content={<EffortScatterTooltip includeDistance={includeDistanceInTooltip} />}
+          />
+          {medianHeartRate != null && (
+            <ReferenceLine x={medianHeartRate} stroke="var(--chart-muted)" strokeDasharray="5 5" />
+          )}
+          {medianPace != null && (
+            <ReferenceLine y={medianPace} stroke="var(--chart-muted)" strokeDasharray="5 5" />
+          )}
+          <Scatter
+            data={historicalData}
+            shape={(props) => (
+              <ActivityScatterPoint {...props} onSelect={onSelect} />
+            )}
+          />
+          {showLatest && latestPoint && (
+            <Scatter
+              data={[latestPoint]}
+              shape={(props) => (
+                <ActivityScatterPoint
+                  {...props}
+                  latest
+                  onSelect={onSelect}
+                />
+              )}
+            />
+          )}
+        </ScatterChart>
+      </ChartContainer>
+    </div>
+  )
+}
+
 // Gestisce effort scatter.
 function EffortScatter({ historical, latest }) {
   const referenceDate = new Date(latest.startTimeLocal)
@@ -546,6 +668,7 @@ function EffortScatter({ historical, latest }) {
     .map((activity) => ({
       heartRate: heartRate(activity),
       pace: paceMinutes(activity),
+      distance: distanceKm(activity),
       date: activity.startTimeLocal,
       name: activity.activityName || 'Corsa',
       activity,
@@ -554,13 +677,12 @@ function EffortScatter({ historical, latest }) {
   const latestPoint = {
     heartRate: heartRate(latest),
     pace: paceMinutes(latest),
+    distance: distanceKm(latest),
     date: latest.startTimeLocal,
     name: latest.activityName || 'Ultima corsa',
     activity: latest,
   }
   const hasLatestPoint = Number.isFinite(latestPoint.heartRate) && Number.isFinite(latestPoint.pace)
-  const medianHeartRate = median(historicalData.map((point) => point.heartRate))
-  const medianPace = median(historicalData.map((point) => point.pace))
 
   return (
     <article className="panel effort-map-panel">
@@ -586,66 +708,12 @@ function EffortScatter({ historical, latest }) {
             <span><i className="historical" /> Corse precedenti</span>
             <span><i className="latest" /> Ultima corsa</span>
           </div>
-          <div className="effort-map-chart">
-            <ChartContainer>
-              <ScatterChart margin={{ top: 14, right: 28, left: 4, bottom: 10 }}>
-                <CartesianGrid stroke="var(--chart-grid)" />
-                <XAxis
-                  type="number"
-                  dataKey="heartRate"
-                  name="FC media"
-                  unit=" bpm"
-                  domain={['auto', 'auto']}
-                  tickLine={false}
-                  axisLine={false}
-                />
-                <YAxis
-                  type="number"
-                  dataKey="pace"
-                  name="Passo"
-                  domain={['auto', 'auto']}
-                  tickFormatter={(value) => formatPaceDecimal(value)}
-                  tickLine={false}
-                  axisLine={false}
-                  reversed
-                  width={54}
-                />
-                <Tooltip
-                  cursor={{ strokeDasharray: '4 4' }}
-                  formatter={(value, name) => [
-                    name === 'Passo' ? `${formatPaceDecimal(value)} /km` : `${Math.round(value)} bpm`,
-                    name,
-                  ]}
-                  labelFormatter={(_value, payload) => {
-                    const point = payload?.[0]?.payload
-                    return point ? `${point.name} · ${formatDate(point.date)}` : ''
-                  }}
-                />
-                {medianHeartRate != null && (
-                  <ReferenceLine x={medianHeartRate} stroke="var(--chart-muted)" strokeDasharray="5 5" />
-                )}
-                {medianPace != null && (
-                  <ReferenceLine y={medianPace} stroke="var(--chart-muted)" strokeDasharray="5 5" />
-                )}
-                <Scatter
-                  data={historicalData}
-                  shape={(props) => (
-                    <ActivityScatterPoint {...props} onSelect={setSelectedActivity} />
-                  )}
-                />
-                <Scatter
-                  data={[latestPoint]}
-                  shape={(props) => (
-                    <ActivityScatterPoint
-                      {...props}
-                      latest
-                      onSelect={setSelectedActivity}
-                    />
-                  )}
-                />
-              </ScatterChart>
-            </ChartContainer>
-          </div>
+          <EffortScatterPlot
+            historicalData={historicalData}
+            latestPoint={latestPoint}
+            showLatest
+            onSelect={setSelectedActivity}
+          />
         </>
       ) : (
         <div className="comparison-empty">
@@ -654,9 +722,141 @@ function EffortScatter({ historical, latest }) {
         </div>
       )}
       {selectedActivity && (
-        <ActivityDetailDialog
+        <ActivityDetailModal
           activity={selectedActivity}
           onClose={() => setSelectedActivity(null)}
+          fallbackTitle="Corsa"
+        />
+      )}
+    </article>
+  )
+}
+
+// Scatter filtrato per intervallo di distanza tramite slider a doppio cursore.
+function DistanceEffortScatter({ historical, latest }) {
+  const [sliderOpen, setSliderOpen] = useState(false)
+  const [selectedActivity, setSelectedActivity] = useState(null)
+
+  const allPoints = useMemo(() => {
+    const mapPoint = (activity, fallbackName) => ({
+      heartRate: heartRate(activity),
+      pace: paceMinutes(activity),
+      distance: distanceKm(activity),
+      date: activity.startTimeLocal,
+      name: activity.activityName || fallbackName,
+      activity,
+    })
+    return {
+      historical: historical
+        .map((activity) => mapPoint(activity, 'Corsa'))
+        .filter((point) => (
+          Number.isFinite(point.heartRate)
+          && Number.isFinite(point.pace)
+          && Number.isFinite(point.distance)
+        )),
+      latest: mapPoint(latest, 'Ultima corsa'),
+    }
+  }, [historical, latest])
+
+  const bounds = useMemo(() => {
+    const distances = [
+      ...allPoints.historical.map((point) => point.distance),
+      ...(Number.isFinite(allPoints.latest.distance) ? [allPoints.latest.distance] : []),
+    ]
+    if (!distances.length) return [0, 10]
+    const min = Math.max(0, Math.floor(Math.min(...distances)))
+    const max = Math.ceil(Math.max(...distances))
+    return max > min ? [min, max] : [min, min + 1]
+  }, [allPoints])
+
+  const [range, setRange] = useState(bounds)
+  const clampedRange = [
+    Math.max(bounds[0], Math.min(bounds[1], range[0])),
+    Math.max(bounds[0], Math.min(bounds[1], range[1])),
+  ]
+  const activeRange = clampedRange[0] <= clampedRange[1] ? clampedRange : bounds
+
+  const filteredHistorical = allPoints.historical.filter(
+    (point) => point.distance >= activeRange[0] && point.distance <= activeRange[1],
+  )
+  const latestValid = Number.isFinite(allPoints.latest.heartRate)
+    && Number.isFinite(allPoints.latest.pace)
+    && Number.isFinite(allPoints.latest.distance)
+  const latestInRange = latestValid
+    && allPoints.latest.distance >= activeRange[0]
+    && allPoints.latest.distance <= activeRange[1]
+  const totalInRange = filteredHistorical.length + (latestInRange ? 1 : 0)
+  const hasChartData = filteredHistorical.length > 0 || latestInRange
+
+  const rangeText = `${activeRange[0].toLocaleString('it-IT', {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  })} – ${activeRange[1].toLocaleString('it-IT', {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  })} km`
+
+  return (
+    <article className="panel effort-map-panel">
+      <div className="panel-heading effort-map-heading">
+        <div>
+          <p className="eyebrow">Filtro per distanza</p>
+          <h2>Passo e frequenza cardiaca per distanza</h2>
+          <p>Confronta le corse entro la fascia chilometrica selezionata.</p>
+        </div>
+        <button
+          type="button"
+          className={`distance-filter-trigger${sliderOpen ? ' open' : ''}`}
+          aria-expanded={sliderOpen}
+          onClick={() => setSliderOpen((open) => !open)}
+        >
+          <span>Distanza</span>
+          <strong>{rangeText}</strong>
+          <span className="distance-filter-chevron" aria-hidden="true">
+            {sliderOpen ? '▲' : '▼'}
+          </span>
+        </button>
+      </div>
+
+      {sliderOpen && (
+        <DistanceRangeSlider
+          minBound={bounds[0]}
+          maxBound={bounds[1]}
+          value={activeRange}
+          onChange={setRange}
+          onReset={() => setRange(bounds)}
+          matchCount={totalInRange}
+        />
+      )}
+
+      {hasChartData ? (
+        <>
+          <div className="effort-map-legend">
+            <span><i className="historical" /> Corse precedenti ({filteredHistorical.length})</span>
+            <span>
+              <i className="latest" />
+              {latestInRange ? 'Ultima corsa' : 'Ultima corsa fuori intervallo'}
+            </span>
+          </div>
+          <EffortScatterPlot
+            historicalData={filteredHistorical}
+            latestPoint={allPoints.latest}
+            showLatest={latestInRange}
+            onSelect={setSelectedActivity}
+            includeDistanceInTooltip
+          />
+        </>
+      ) : (
+        <div className="comparison-empty">
+          <strong>Nessuna corsa in questo intervallo</strong>
+          <p>Allarga lo slider della distanza per visualizzare altre attività.</p>
+        </div>
+      )}
+      {selectedActivity && (
+        <ActivityDetailModal
+          activity={selectedActivity}
+          onClose={() => setSelectedActivity(null)}
+          fallbackTitle="Corsa"
         />
       )}
     </article>
@@ -1111,6 +1311,8 @@ function Dashboard({ activities }) {
       </section>
 
       <EffortScatter historical={analysis.allPrevious} latest={analysis.latest} />
+
+      <DistanceEffortScatter historical={analysis.allPrevious} latest={analysis.latest} />
 
       <RunningVisualAnalysis activities={activities} latest={analysis.latest} />
     </div>

@@ -14,6 +14,7 @@ const GeneralDashboard = lazy(() => import('./components/GeneralDashboard.jsx'))
 const Profile = lazy(() => import('./components/Profile.jsx'))
 const Running = lazy(() => import('./components/Running.jsx'))
 const Sports = lazy(() => import('./components/Sports.jsx'))
+const Wrapped = lazy(() => import('./components/Wrapped.jsx'))
 
 const navigationItems = [
   {
@@ -21,6 +22,7 @@ const navigationItems = [
   },
   { href: '#sport', view: 'sports', label: 'Raggi X', mobileLabel: 'Raggi X', icon: 'ironman' },
   { href: '#corsa', view: 'running', label: 'Corsa', mobileLabel: 'Corsa', icon: 'trends' },
+  { href: '#wrapped', view: 'wrapped', label: 'Wrapped', mobileLabel: 'Wrapped', icon: 'wrapped' },
   { href: '#profilo', view: 'profile', label: 'Profilo', mobileLabel: 'Profilo', icon: 'profile' },
 ]
 
@@ -96,6 +98,20 @@ function MenuIcon({ type }) {
         />
       ),
     },
+    wrapped: {
+      outline: (
+        <>
+          <path d="M12 3l2.4 5.2L20 10.6l-5.6 2.4L12 18.2 9.6 13 4 10.6l5.6-2.4L12 3Z" />
+          <path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16Z" />
+        </>
+      ),
+      filled: (
+        <>
+          <path d="M12 2.5l2.7 5.7 5.8 2.6-5.8 2.6L12 19.1l-2.7-5.7L3.5 10.8l5.8-2.6L12 2.5Z" fill="currentColor" stroke="none" />
+          <path d="M19 15.5l1 2.5 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1 1-2.5Z" fill="currentColor" stroke="none" />
+        </>
+      ),
+    },
     profile: {
       outline: (
         <>
@@ -147,6 +163,7 @@ function currentView() {
     || window.location.hash === '#analytics'
     || window.location.hash === '#trends'
   ) return 'running'
+  if (window.location.hash === '#wrapped') return 'wrapped'
   if (window.location.hash === '#profilo' || window.location.hash === '#profile') return 'profile'
   return 'dashboard'
 }
@@ -399,6 +416,9 @@ function App() {
                 activities={runningActivities}
                 allActivities={data.activities}
               />
+            )}
+            {view === 'wrapped' && (
+              <Wrapped activities={data.activities} />
             )}
           </Suspense>
         )}

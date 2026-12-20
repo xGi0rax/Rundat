@@ -16,21 +16,13 @@ import {
   formatDuration,
   formatHeartRate,
   formatPaceDecimal,
+  formatSpeed,
 } from '../utils/formatters.js'
 
 // Formatta i secondi/km per l'asse del grafico.
 function formatPaceSeconds(seconds) {
   if (!Number.isFinite(seconds) || seconds <= 0) return '—'
   return formatPaceDecimal(seconds / 60)
-}
-
-// Formatta la velocità in km/h.
-function formatSpeed(value) {
-  if (!Number.isFinite(value) || value <= 0) return '—'
-  return `${value.toLocaleString('it-IT', {
-    minimumFractionDigits: 1,
-    maximumFractionDigits: 1,
-  })} km/h`
 }
 
 // Formatta la cadenza media (ppm per corsa, rpm per bici).
@@ -106,6 +98,7 @@ function LatestActivitySplits({ activityId, refreshKey = 0, activityLabel = 'cor
     lapCount: 0,
   })
   const [chartMode, setChartMode] = useState('overview')
+  const [excludeLastLap, setExcludeLastLap] = useState(false)
   const isCycling = sport === 'cycling'
 
   useEffect(() => {
@@ -131,7 +124,12 @@ function LatestActivitySplits({ activityId, refreshKey = 0, activityLabel = 'cor
     ? splitsState
     : { status: 'loading', laps: [], lapCount: 0 }
 
-  const rows = useMemo(() => buildLapRows(state.laps), [state.laps])
+  const canExcludeLastLap = state.status === 'success' && state.laps.length > 1
+  const visibleLaps = useMemo(
+    () => (excludeLastLap && canExcludeLastLap ? state.laps.slice(0, -1) : state.laps),
+    [canExcludeLastLap, excludeLastLap, state.laps],
+  )
+  const rows = useMemo(() => buildLapRows(visibleLaps), [visibleLaps])
   const summary = useMemo(() => summarizeLaps(rows), [rows])
   const hasSplits = state.status === 'success' && rows.length > 0
   const message = splitsMessage(state.status, activityLabel)
@@ -150,11 +148,16 @@ function LatestActivitySplits({ activityId, refreshKey = 0, activityLabel = 'cor
         <div>
           <p className="eyebrow">Parziali dell’ultima {activityLabel}</p>
           <h2 id={`${sport}-splits-title`}>Split per lap</h2>
-          <p>
-            {isCycling
-              ? 'Velocità media, frequenza cardiaca e cadenza media registrati da Garmin in ciascun lap.'
-              : 'Passo medio, frequenza cardiaca e cadenza media registrati da Garmin in ciascun lap.'}
-          </p>
+          {canExcludeLastLap && (
+            <label className="monday-alignment-control splits-exclude-toggle">
+              <input
+                type="checkbox"
+                checked={excludeLastLap}
+                onChange={(event) => setExcludeLastLap(event.target.checked)}
+              />
+              Non considerare ultimo lap
+            </label>
+          )}
         </div>
         {hasSplits && (
           <div className="splits-heading-meta">
@@ -172,6 +175,25 @@ function LatestActivitySplits({ activityId, refreshKey = 0, activityLabel = 'cor
         </div>
       ) : hasSplits ? (
         <>
+          <div className="zone-insights splits-summary-strip" aria-label="Dati medi dei lap visualizzati">
+            <div>
+              <span>{isCycling ? 'Velocità media' : 'Passo medio'}</span>
+              <strong>
+                {isCycling
+                  ? formatSpeed(summary.averageSpeedKmh)
+                  : (summary.averagePace ? `${summary.averagePace} /km` : '—')}
+              </strong>
+            </div>
+            <div>
+              <span>FC media</span>
+              <strong>{summary.averageHR != null ? formatHeartRate(summary.averageHR) : '—'}</strong>
+            </div>
+            <div>
+              <span>Cadenza media</span>
+              <strong>{formatCadence(summary.averageCadence, isCycling)}</strong>
+            </div>
+          </div>
+
           <div className="splits-chart-toolbar">
             <div className="splits-legend" aria-hidden="true">
               {activeMode === 'overview' ? (

@@ -25,6 +25,7 @@ import {
   formatDuration,
   formatHeartRate,
   formatRelativeDate,
+  formatSpeed,
 } from '../utils/formatters.js'
 import {
   HEART_RATE_ZONE_COLORS,
@@ -40,13 +41,6 @@ import {
   cyclingSpeedKmh,
 } from '../domain/cyclingAnalysis.js'
 import { normalizePeriod, periodRange } from '../domain/periods.js'
-
-// Gestisce format speed.
-function formatSpeed(value) {
-  return Number.isFinite(value)
-    ? `${value.toLocaleString('it-IT', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km/h`
-    : '—'
-}
 
 // Gestisce format elevation.
 function formatElevation(value) {

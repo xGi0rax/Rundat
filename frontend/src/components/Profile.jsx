@@ -12,6 +12,7 @@ import {
   formatDistance,
   formatDuration,
   formatPaceDecimal,
+  formatSpeed,
 } from '../utils/formatters.js'
 import { cyclingSpeedKmh } from '../domain/cyclingAnalysis.js'
 import { paceMinutes } from '../domain/dashboardAnalysis.js'
@@ -25,13 +26,6 @@ function MetricCard({ label, value, detail, sport }) {
       {detail && <span>{detail}</span>}
     </article>
   )
-}
-
-// Gestisce format speed.
-function formatSpeed(value) {
-  return Number.isFinite(value)
-    ? `${value.toLocaleString('it-IT', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km/h`
-    : '—'
 }
 
 // Gestisce format elevation.

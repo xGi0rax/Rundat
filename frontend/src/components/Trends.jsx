@@ -10,6 +10,7 @@ import {
 import ChartContainer from './ChartContainer.jsx'
 import PeriodPicker from './PeriodPicker.jsx'
 import PerformanceOverview from './PerformanceOverview.jsx'
+import { beginningOfWeek, localDateKey } from '../utils/dateUtils.js'
 import { formatDate, formatDistance, formatPaceDecimal } from '../utils/formatters.js'
 import { periodStart } from '../domain/periods.js'
 
@@ -79,15 +80,6 @@ const metricDefinitions = [
 
 ]
 
-// Gestisce beginning of week.
-function beginningOfWeek(date) {
-  const result = new Date(date)
-  const day = (result.getDay() + 6) % 7
-  result.setDate(result.getDate() - day)
-  result.setHours(0, 0, 0, 0)
-  return result
-}
-
 // Gestisce beginning of month.
 function beginningOfMonth(date) {
   const result = new Date(date)
@@ -132,14 +124,6 @@ function alignedPeriodStart(period, referenceDate) {
     blockStart.setFullYear(blockStart.getFullYear() - (period.amount - 1))
   }
   return blockStart
-}
-
-// Gestisce local date key.
-function localDateKey(date) {
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
 }
 
 // Gestisce activity distance km.

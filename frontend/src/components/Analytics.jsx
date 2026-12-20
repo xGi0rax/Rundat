@@ -12,6 +12,7 @@ import {
 } from 'recharts'
 import ChartContainer from './ChartContainer.jsx'
 import PeriodPicker from './PeriodPicker.jsx'
+import { beginningOfWeek, localDateKey } from '../utils/dateUtils.js'
 import { formatDate, formatDistance, formatDuration, formatPaceDecimal } from '../utils/formatters.js'
 import { periodLabel, periodRange, periodStart, shiftPeriod } from '../domain/periods.js'
 
@@ -46,15 +47,6 @@ const metricDefinitions = {
     description: 'La frequenza cardiaca media di ogni settimana.',
     color: '#b5533c',
   },
-}
-
-// Gestisce beginning of week.
-function beginningOfWeek(date) {
-  const result = new Date(date)
-  const day = (result.getDay() + 6) % 7
-  result.setDate(result.getDate() - day)
-  result.setHours(0, 0, 0, 0)
-  return result
 }
 
 // Gestisce start of day.
@@ -114,14 +106,6 @@ function inclusiveCalendarDays(start, end) {
   const startUtc = Date.UTC(start.getFullYear(), start.getMonth(), start.getDate())
   const endUtc = Date.UTC(end.getFullYear(), end.getMonth(), end.getDate())
   return Math.max(1, Math.round((endUtc - startUtc) / 86400000) + 1)
-}
-
-// Gestisce local date key.
-function localDateKey(date) {
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
 }
 
 // Gestisce activity distance km.

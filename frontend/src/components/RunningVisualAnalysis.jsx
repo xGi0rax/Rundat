@@ -1,85 +1,12 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
+import ActivityDetailModal from './ActivityDetailModal.jsx'
 import PeriodPicker from './PeriodPicker.jsx'
-import {
-  formatDate,
-  formatDistance,
-  formatDuration,
-  formatHeartRate,
-  formatPaceDecimal,
-} from '../utils/formatters.js'
-import { paceMinutes } from '../domain/dashboardAnalysis.js'
+import { formatDate, formatDistance } from '../utils/formatters.js'
+import { localDateKey } from '../utils/dateUtils.js'
 import { buildRunningVisualData } from '../domain/runningVisualAnalysis.js'
 import { normalizePeriod, periodRange } from '../domain/periods.js'
 
 const weekdayLabels = ['L', 'M', 'M', 'G', 'V', 'S', 'D']
-
-// Gestisce local date key.
-function localDateKey(value) {
-  const date = new Date(value)
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
-}
-
-// Gestisce activity detail dialog.
-function ActivityDetailDialog({ activity, onClose }) {
-  const pace = paceMinutes(activity)
-
-  useEffect(() => {
-    // Gestisce close on escape.
-    const closeOnEscape = (event) => {
-      if (event.key === 'Escape') onClose()
-    }
-    document.addEventListener('keydown', closeOnEscape)
-    return () => document.removeEventListener('keydown', closeOnEscape)
-  }, [onClose])
-
-  const details = [
-    ['Distanza', formatDistance(activity.km)],
-    ['Durata', formatDuration(activity.duration)],
-    ['Passo medio', pace ? `${formatPaceDecimal(pace)} /km` : '—'],
-    ['FC media', formatHeartRate(activity.averageHR)],
-    ['FC massima', formatHeartRate(activity.maxHR)],
-    ['Dislivello', Number.isFinite(Number(activity.elevationGain))
-      ? `${Math.round(Number(activity.elevationGain)).toLocaleString('it-IT')} m`
-      : '—'],
-    ['Calorie', Number.isFinite(Number(activity.calories))
-      ? `${Math.round(Number(activity.calories)).toLocaleString('it-IT')} kcal`
-      : '—'],
-  ]
-
-  return (
-    <div className="info-modal-backdrop" onMouseDown={onClose}>
-      <section
-        className="info-modal activity-detail-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="visual-activity-detail-title"
-        onMouseDown={(event) => event.stopPropagation()}
-      >
-        <header className="info-modal-header">
-          <div>
-            <p className="eyebrow">Dettagli attività</p>
-            <h2 id="visual-activity-detail-title">{activity.activityName || 'Corsa'}</h2>
-            <p>{formatDate(activity.startTimeLocal, 'long')}</p>
-          </div>
-          <button type="button" className="modal-close" onClick={onClose} aria-label="Chiudi">
-            ×
-          </button>
-        </header>
-        <div className="activity-detail-grid">
-          {details.map(([label, value]) => (
-            <div key={label}>
-              <span>{label}</span>
-              <strong>{value}</strong>
-            </div>
-          ))}
-        </div>
-      </section>
-    </div>
-  )
-}
 
 // Gestisce calendar cells.
 function calendarCells(data, range) {
@@ -133,14 +60,25 @@ function calendarCells(data, range) {
 function RunningVisualAnalysis({ activities, latest }) {
   const [period, setPeriod] = useState({ amount: 1, unit: 'year' })
   const [selectedActivity, setSelectedActivity] = useState(null)
-  const referenceDate = new Date(latest.startTimeLocal)
-  const normalizedPeriod = normalizePeriod(period, activities, referenceDate)
-  const selectedRange = periodRange(normalizedPeriod, 0, referenceDate)
-  const allData = useMemo(() => buildRunningVisualData(activities), [activities])
-  const selectedData = allData.filter(
-    (item) => item.date >= selectedRange.start && item.date <= selectedRange.end,
+  const referenceTime = latest.startTimeLocal
+  const referenceDate = useMemo(() => new Date(referenceTime), [referenceTime])
+  const normalizedPeriod = useMemo(
+    () => normalizePeriod(period, activities, referenceDate),
+    [activities, period, referenceDate],
   )
-  const calendarData = calendarCells(selectedData, selectedRange)
+  const selectedRange = useMemo(
+    () => periodRange(normalizedPeriod, 0, referenceDate),
+    [normalizedPeriod, referenceDate],
+  )
+  const allData = useMemo(() => buildRunningVisualData(activities), [activities])
+  const selectedData = useMemo(
+    () => allData.filter((item) => item.date >= selectedRange.start && item.date <= selectedRange.end),
+    [allData, selectedRange],
+  )
+  const calendarData = useMemo(
+    () => calendarCells(selectedData, selectedRange),
+    [selectedData, selectedRange],
+  )
 
   return (
     <>
@@ -207,9 +145,11 @@ function RunningVisualAnalysis({ activities, latest }) {
       </article>
 
       {selectedActivity && (
-        <ActivityDetailDialog
+        <ActivityDetailModal
           activity={selectedActivity}
           onClose={() => setSelectedActivity(null)}
+          titleId="visual-activity-detail-title"
+          fallbackTitle="Corsa"
         />
       )}
     </>

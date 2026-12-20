@@ -30,7 +30,7 @@ test('performance analysis aggregates load, intensity and sport balance', () => 
       elevationGain: 300,
       heartRateZones: [{ zone: 2, seconds: 3600 }],
     },
-  ])
+  ], 12, new Date('2026-10-30T12:00:00'))
 
   assert.equal(result.buckets.length, 12)
   assert.ok(result.summary.totalLoad > 0)

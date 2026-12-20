@@ -381,6 +381,15 @@ function GeneralDashboard({ activities, syncState, onSync }) {
     ),
   }), [activities, alignToMonday, period, periodOffset, referenceDate])
 
+  const comparisonPanels = [
+    { key: 'total', title: 'Tutti gli sport', data: monthlyData.total, showDistance: true },
+    { key: 'running', title: 'Corsa', data: monthlyData.running, showDistance: true },
+    { key: 'cycling', title: 'Ciclismo', data: monthlyData.cycling, showDistance: true },
+    { key: 'generic', title: 'Palestra', data: monthlyData.generic, showDistance: false },
+    { key: 'padel', title: 'Padel', data: monthlyData.padel, showDistance: false },
+    { key: 'other', title: 'Altri sport', data: monthlyData.other, showDistance: true },
+  ].filter(({ data }) => data.current.activities > 0 || data.previous.activities > 0)
+
   const handlePeriodChange = (nextPeriod) => {
     setPeriod(nextPeriod)
     setPeriodOffset(0)
@@ -493,16 +502,20 @@ function GeneralDashboard({ activities, syncState, onSync }) {
         </article>}
       </section>
 
-      <section className="monthly-activities-section" aria-labelledby="monthly-activities-title">
-        <div className="monthly-activities-grid">
-          <MonthlyActivityPanel title="Tutti gli sport" data={monthlyData.total} />
-          <MonthlyActivityPanel title="Corsa" data={monthlyData.running} />
-          <MonthlyActivityPanel title="Ciclismo" data={monthlyData.cycling} />
-          <MonthlyActivityPanel title="Palestra" data={monthlyData.generic} showDistance={false} />
-          <MonthlyActivityPanel title="Padel" data={monthlyData.padel} showDistance={false} />
-          <MonthlyActivityPanel title="Altri sport" data={monthlyData.other} />
-        </div>
-      </section>
+      {comparisonPanels.length > 0 && (
+        <section className="monthly-activities-section" aria-label="Confronto tempo per attività">
+          <div className="monthly-activities-grid">
+            {comparisonPanels.map(({ key, title, data, showDistance }) => (
+              <MonthlyActivityPanel
+                key={key}
+                title={title}
+                data={data}
+                showDistance={showDistance}
+              />
+            ))}
+          </div>
+        </section>
+      )}
 
       <section className="panel hr-zone-panel" aria-labelledby="combined-zone-title">
         <div className="panel-heading hr-zone-heading">
