@@ -10,7 +10,8 @@ import {
 } from 'recharts'
 import ActivityDetailModal from './ActivityDetailModal.jsx'
 import ChartContainer from './ChartContainer.jsx'
-import { HEART_RATE_ZONE_COLORS, distanceKm, paceMinutes } from '../domain/dashboardAnalysis.js'
+import { cyclingSpeedKmh } from '../domain/cyclingAnalysis.js'
+import { HEART_RATE_ZONE_COLORS, distanceKm, heartRate, paceMinutes } from '../domain/dashboardAnalysis.js'
 import { analyzeWrapped, availableWrappedYears } from '../domain/wrappedAnalysis.js'
 import {
   formatDate,
@@ -18,7 +19,15 @@ import {
   formatDuration,
   formatHeartRate,
   formatPaceDecimal,
+  formatSpeed,
 } from '../utils/formatters.js'
+
+const RECORD_DISCIPLINES = [
+  { key: 'all', label: 'Tutto' },
+  { key: 'running', label: 'Corsa' },
+  { key: 'cycling', label: 'Bici' },
+  { key: 'generic', label: 'Palestra' },
+]
 
 function formatDelta(value) {
   if (value == null || !Number.isFinite(value)) return null
@@ -78,8 +87,12 @@ function WrappedSummaryCard({ wrapped }) {
         </div>
         <div>
           <span>Equivalenze</span>
-          <strong>{summary.marathonsEquivalent.toLocaleString('it-IT')} maratone</strong>
-          <small>{summary.everestsEquivalent.toLocaleString('it-IT')}× l’Everest</small>
+          <small className="wrapped-eq-line">
+            <strong>{summary.marathonsEquivalent.toLocaleString('it-IT')} maratone</strong> di distanza
+          </small>
+          <small className="wrapped-eq-line">
+            <strong>{summary.everestsEquivalent.toLocaleString('it-IT')}× l’Everest</strong> di dislivello
+          </small>
         </div>
       </div>
     </article>
@@ -262,7 +275,8 @@ function WrappedHabitsCard({ wrapped }) {
 }
 
 function WrappedRecordsCard({ wrapped, onSelectActivity }) {
-  const { records } = wrapped
+  const [discipline, setDiscipline] = useState('all')
+  const records = wrapped.recordsByDiscipline?.[discipline] ?? wrapped.records
   const items = [
     records.longestRun && {
       key: 'longestRun',
@@ -282,6 +296,12 @@ function WrappedRecordsCard({ wrapped, onSelectActivity }) {
       value: `${formatPaceDecimal(paceMinutes(records.fastestRun))} /km`,
       activity: records.fastestRun,
     },
+    records.fastestRide && {
+      key: 'fastestRide',
+      label: 'Velocità media più alta',
+      value: formatSpeed(cyclingSpeedKmh(records.fastestRide)),
+      activity: records.fastestRide,
+    },
     records.longestDuration && {
       key: 'longestDuration',
       label: 'Sessione più lunga',
@@ -300,6 +320,12 @@ function WrappedRecordsCard({ wrapped, onSelectActivity }) {
       value: `${Math.round(Number(records.mostCalories.calories)).toLocaleString('it-IT')} kcal`,
       activity: records.mostCalories,
     },
+    records.highestAvgHR && {
+      key: 'highestAvgHR',
+      label: 'FC media più alta',
+      value: formatHeartRate(heartRate(records.highestAvgHR)),
+      activity: records.highestAvgHR,
+    },
     records.highestMaxHR && {
       key: 'highestMaxHR',
       label: 'FC massima',
@@ -314,7 +340,22 @@ function WrappedRecordsCard({ wrapped, onSelectActivity }) {
         <span className="wrapped-eyebrow">Best moments</span>
         <span className="wrapped-chip">Premi per i dettagli</span>
       </div>
-      <h3>I record dell’anno</h3>
+      <div className="wrapped-records-header">
+        <h3>I record dell’anno</h3>
+        <div className="splits-mode-switch wrapped-discipline-switch" role="group" aria-label="Disciplina per i record">
+          {RECORD_DISCIPLINES.map((option) => (
+            <button
+              key={option.key}
+              type="button"
+              className={discipline === option.key ? 'active' : ''}
+              aria-pressed={discipline === option.key}
+              onClick={() => setDiscipline(option.key)}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+      </div>
       {items.length > 0 ? (
         <div className="wrapped-records-grid">
           {items.map((item) => (
@@ -331,7 +372,7 @@ function WrappedRecordsCard({ wrapped, onSelectActivity }) {
           ))}
         </div>
       ) : (
-        <p className="wrapped-empty-note">Dati insufficienti per i record di quest’anno.</p>
+        <p className="wrapped-empty-note">Nessuna attività registrata per questa disciplina nell’anno selezionato.</p>
       )}
     </article>
   )
@@ -389,37 +430,6 @@ function WrappedZonesCard({ wrapped }) {
       ) : (
         <p className="wrapped-empty-note">Nessuna zona cardiaca rilevata in quest’anno.</p>
       )}
-    </article>
-  )
-}
-
-function WrappedLocationsCard({ wrapped }) {
-  const { topLocations } = wrapped
-  return (
-    <article className="wrapped-card">
-      <div className="wrapped-card-top">
-        <span className="wrapped-eyebrow">Esplorazione</span>
-        <span className="wrapped-chip">Dai nomi attività</span>
-      </div>
-      <h3>I luoghi più frequentati</h3>
-      {topLocations.length > 0 ? (
-        <div className="wrapped-locations-list">
-          {topLocations.map((location, index) => (
-            <div key={location.name} className="wrapped-location-row">
-              <span className="wrapped-sport-rank">{index + 1}</span>
-              <strong>{location.name}</strong>
-              <small>{location.count} {location.count === 1 ? 'attività' : 'attività'}</small>
-            </div>
-          ))}
-        </div>
-      ) : (
-        <p className="wrapped-empty-note">
-          I nomi delle attività di quest’anno non indicano una località specifica.
-        </p>
-      )}
-      <p className="wrapped-footnote">
-        Stima ricavata dal nome salvato su Garmin (non da geocoding GPS).
-      </p>
     </article>
   )
 }
@@ -489,7 +499,6 @@ function Wrapped({ activities }) {
       render: () => <WrappedRecordsCard wrapped={wrapped} onSelectActivity={setSelectedActivity} />,
     },
     { key: 'zones', label: 'Motore', render: () => <WrappedZonesCard wrapped={wrapped} /> },
-    { key: 'locations', label: 'Luoghi', render: () => <WrappedLocationsCard wrapped={wrapped} /> },
     { key: 'lifetime', label: 'Sempre', render: () => <WrappedLifetimeCard wrapped={wrapped} /> },
   ], [wrapped])
 
@@ -602,7 +611,6 @@ function Wrapped({ activities }) {
           <WrappedZonesCard wrapped={wrapped} />
           <WrappedConsistencyCard wrapped={wrapped} />
           <WrappedHabitsCard wrapped={wrapped} />
-          <WrappedLocationsCard wrapped={wrapped} />
           <WrappedRecordsCard wrapped={wrapped} onSelectActivity={setSelectedActivity} />
           <WrappedLifetimeCard wrapped={wrapped} />
         </section>

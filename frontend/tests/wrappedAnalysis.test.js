@@ -68,7 +68,7 @@ test('availableWrappedYears restituisce gli anni ordinati dal più recente', () 
   assert.deepEqual(availableWrappedYears(sampleActivities), [2026, 2025])
 })
 
-test('analyzeWrapped calcola totali, streak, record, zone, luoghi e lifetime', () => {
+test('analyzeWrapped calcola totali, streak, record per disciplina, zone e lifetime', () => {
   const result = analyzeWrapped(sampleActivities, 2026)
 
   assert.equal(result.year, 2026)
@@ -81,11 +81,12 @@ test('analyzeWrapped calcola totali, streak, record, zone, luoghi e lifetime', (
   assert.equal(result.topSports[0].key, 'running')
   assert.equal(result.records.longestRun.activityId, 2)
   assert.equal(result.records.fastestRun.activityId, 1)
+  assert.equal(result.recordsByDiscipline.running.longestRun.activityId, 2)
+  assert.equal(result.recordsByDiscipline.generic.longestDuration.activityId, 3)
+  assert.equal(result.recordsByDiscipline.cycling.longestRide, null)
   assert.equal(result.mostActiveMonth.label, 'Gen')
   assert.equal(result.favoriteTimeOfDay.key, 'morning')
   assert.equal(result.zones.dominantZone.zone, 2)
-  assert.equal(result.topLocations[0].name, 'Padova')
-  assert.equal(result.topLocations[0].count, 2)
   assert.equal(result.lifetime.activityCount, 4)
   assert.equal(result.lifetime.firstYear, 2025)
   assert.ok(result.yearRecords.some((record) => record.key === 'activityCount'))

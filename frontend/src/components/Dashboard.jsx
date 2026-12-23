@@ -15,10 +15,12 @@ import ActivityDetailModal from './ActivityDetailModal.jsx'
 import ChartContainer from './ChartContainer.jsx'
 import HeartRateZonePanel from './HeartRateZonePanel.jsx'
 import LatestActivitySplits from './LatestActivitySplits.jsx'
+import LatestRunPromptPanel from './LatestRunPromptPanel.jsx'
 import LatestActivityRoute from './LatestRunRoute.jsx'
 import PeriodPicker from './PeriodPicker.jsx'
 import RunningVisualAnalysis from './RunningVisualAnalysis.jsx'
 import {
+  formatAnalyzedPeriod,
   formatDate,
   formatDistance,
   formatDuration,
@@ -202,6 +204,7 @@ function ComparisonChart({
   lowerIsBetter = true,
   detail,
   rangeLabel,
+  periodLabel,
   deltaFormatter,
   latestLabel = 'Ultima corsa',
   referenceLabel = 'Mediana storico',
@@ -241,6 +244,11 @@ function ComparisonChart({
           {rangeLabel && (
             <p className="comparison-range">
               <strong>Range analizzato:</strong> {rangeLabel}
+            </p>
+          )}
+          {periodLabel && (
+            <p className={rangeLabel ? 'comparison-range comparison-period' : 'comparison-range'}>
+              <strong>Periodo analizzato:</strong> {periodLabel}
             </p>
           )}
         </div>
@@ -350,6 +358,7 @@ function InsightCard({
   progress,
   progressLabel,
   meta,
+  periodLabel,
   centered = false,
   information,
 }) {
@@ -376,6 +385,11 @@ function InsightCard({
       </div>
       <strong className="insight-value">{value}</strong>
       <p className="insight-description">{description}</p>
+      {periodLabel && (
+        <p className="comparison-range insight-period">
+          <strong>Periodo analizzato:</strong> {periodLabel}
+        </p>
+      )}
       <div
         className={`insight-scale${centered ? ' centered' : ''}`}
         role="img"
@@ -932,6 +946,7 @@ function Dashboard({ activities }) {
       : `${Math.abs(Math.round(regularityValue))} s/km ${
           regularityValue < 0 ? 'più veloce' : 'più lenta'
         } della mediana`
+  const analyzedPeriod = formatAnalyzedPeriod(analysis)
 
   return (
     <div className="page-stack">
@@ -986,6 +1001,7 @@ function Dashboard({ activities }) {
           rangeLabel={analysis.latestPace
             ? `${formatPaceDecimal(analysis.latestPace * 0.95)} – ${formatPaceDecimal(analysis.latestPace * 1.05)} /km`
             : 'non disponibile'}
+          periodLabel={analyzedPeriod}
         />
         <ComparisonChart
           eyebrow="Velocità a pari sforzo"
@@ -1009,6 +1025,7 @@ function Dashboard({ activities }) {
           rangeLabel={analysis.latestHr
             ? `${Math.max(0, Math.round(analysis.latestHr - 5))} – ${Math.round(analysis.latestHr + 5)} bpm`
             : 'non disponibile'}
+          periodLabel={analyzedPeriod}
         />
         <ComparisonChart
           eyebrow="Prestazione sulla distanza"
@@ -1032,6 +1049,7 @@ function Dashboard({ activities }) {
           rangeLabel={analysis.latestDistance
             ? `${formatDistance(analysis.latestDistance * 0.9)} – ${formatDistance(analysis.latestDistance * 1.1)}`
             : 'non disponibile'}
+          periodLabel={analyzedPeriod}
         />
         <ComparisonChart
           eyebrow="Efficienza aerobica"
@@ -1060,6 +1078,7 @@ function Dashboard({ activities }) {
           )}
           detail=""
           rangeLabel="tutte le corse con passo e frequenza cardiaca validi"
+          periodLabel={analyzedPeriod}
         />
       </section>
 
@@ -1095,6 +1114,7 @@ function Dashboard({ activities }) {
               }`
           )}
           detail="Meno battiti del previsto è un segnale positivo."
+          periodLabel={analyzedPeriod}
         />
         <ComparisonChart
           eyebrow="Modello prestativo"
@@ -1118,6 +1138,7 @@ function Dashboard({ activities }) {
               }`
           )}
           detail="Il modello controlla anche la distanza percorsa."
+          periodLabel={analyzedPeriod}
         />
         <ComparisonChart
           eyebrow="Migliore prestazione"
@@ -1143,6 +1164,7 @@ function Dashboard({ activities }) {
           detail={analysis.bestComparable
             ? `Riferimento del ${formatDate(analysis.bestComparable.startTimeLocal)}.`
             : undefined}
+          periodLabel={analyzedPeriod}
         />
         <ComparisonChart
           eyebrow="Costo cardiaco"
@@ -1163,6 +1185,7 @@ function Dashboard({ activities }) {
             }`
           )}
           detail="Il confronto usa corse di distanza simile."
+          periodLabel={analyzedPeriod}
         />
       </section>
 
@@ -1183,6 +1206,7 @@ function Dashboard({ activities }) {
           progress={percentileValue ?? 0}
           progressLabel={analysis.percentileBasis}
           meta={`${analysis.sameDistance.length} corse simili`}
+          periodLabel={analyzedPeriod}
           information={{
             meaning: 'Indica la posizione dell’ultima corsa rispetto alle attività percorse su una distanza simile. Il 90° percentile significa che il risultato supera il 90% del campione.',
             calculation: 'Selezioniamo le corse entro il ±10% della distanza. Con almeno tre valori completi ordiniamo il campione per efficienza aerobica; altrimenti lo ordiniamo per passo. Il percentile è la quota di corse che l’ultima attività ha eguagliato o superato.',
@@ -1203,6 +1227,7 @@ function Dashboard({ activities }) {
           progress={exceptionalityProgress}
           progressLabel="Da −3σ a +3σ"
           meta="0σ rappresenta una corsa normale"
+          periodLabel={analyzedPeriod}
           centered
           information={{
             meaning: 'Misura quanto la prestazione si discosta da ciò che il tuo storico avrebbe fatto prevedere per quella distanza, quel passo e quella frequenza cardiaca.',
@@ -1231,6 +1256,7 @@ function Dashboard({ activities }) {
             : `Mediana ${analysis.loadReference.toLocaleString('it-IT', {
               maximumFractionDigits: 1,
             })}`}
+          periodLabel={analyzedPeriod}
           information={{
             meaning: 'Stima l’impatto cardiovascolare della singola attività combinando durata e intensità media.',
             calculation: 'Moltiplichiamo i minuti di corsa per il quadrato del rapporto tra FC media e massima FC osservata nel tuo storico. Il risultato viene poi confrontato con la mediana delle tue attività.',
@@ -1248,6 +1274,7 @@ function Dashboard({ activities }) {
             : Math.min(100, analysis.fatigueRatio * 50)}
           progressLabel="Rispetto alla media settimanale delle 4 settimane"
           meta={`Riferimento ${formatDistance(analysis.weeklyDistanceBaseline)}`}
+          periodLabel="Ultimi 7 / 28 giorni"
           information={{
             meaning: 'Descrive il volume di corsa accumulato prima dell’ultima attività, utile per contestualizzare una prestazione svolta con più o meno carico recente.',
             calculation: 'Sommiamo i chilometri dei 7 giorni precedenti e li confrontiamo con la distanza dei 28 giorni precedenti divisa per quattro.',
@@ -1269,6 +1296,7 @@ function Dashboard({ activities }) {
             : Math.min(100, (analysis.paceVariability / 15) * 100)}
           progressLabel="Variabilità del passo: più bassa è più regolare"
           meta={`${analysis.regularitySampleCount} corse confrontate`}
+          periodLabel={analyzedPeriod}
           information={{
             meaning: 'Mostra quanto il passo dell’ultima corsa è vicino al tuo passo abituale sulle distanze comparabili.',
             calculation: 'Confrontiamo il passo con la mediana delle corse entro il ±10% della distanza e calcoliamo anche la variabilità storica come deviazione standard divisa per passo medio.',
@@ -1301,6 +1329,7 @@ function Dashboard({ activities }) {
               minimumFractionDigits: 2,
               maximumFractionDigits: 2,
             })}× · ${analysis.heartRateRatioSampleCount} corse`}
+          periodLabel={analyzedPeriod}
           information={{
             meaning: 'Rappresenta quanto il picco cardiaco della corsa si è allontanato dalla frequenza cardiaca mantenuta mediamente.',
             calculation: 'Dividiamo la FC massima registrata nell’attività per la FC media. Un rapporto di 1,15× equivale a un picco del 15% superiore alla media.',
@@ -1315,6 +1344,8 @@ function Dashboard({ activities }) {
       <DistanceEffortScatter historical={analysis.allPrevious} latest={analysis.latest} />
 
       <RunningVisualAnalysis activities={activities} latest={analysis.latest} />
+
+      <LatestRunPromptPanel analysis={analysis} />
     </div>
   )
 }

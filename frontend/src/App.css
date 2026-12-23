@@ -915,8 +915,18 @@
 }
 
 .comparison-heading .comparison-range {
-  margin-top: 9px;
-  color: #59635b;
+  margin: 9px 0 0;
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
+.comparison-heading .comparison-period {
+  margin-top: 3px;
+}
+
+.insight-period {
+  margin: 0;
+  color: var(--muted);
   font-size: 0.72rem;
 }
 
@@ -3135,9 +3145,11 @@ button.calendar-day:focus-visible {
 
 .performance-strain-summary {
   display: grid;
+  flex: 0 1 390px;
   align-content: start;
-  grid-template-columns: repeat(2, minmax(150px, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px 18px;
+  min-width: 0;
   color: var(--muted);
   font-size: 0.72rem;
   text-align: right;
@@ -3146,7 +3158,7 @@ button.calendar-day:focus-visible {
 .performance-strain-metric {
   display: grid;
   gap: 5px;
-  min-width: 180px;
+  min-width: 0;
   text-align: left;
 }
 
@@ -4284,6 +4296,16 @@ tbody tr:hover {
     min-width: 55px;
     flex: 1 1 0;
   }
+
+  .performance-strain-heading {
+    display: grid;
+    gap: 16px;
+  }
+
+  .performance-strain-summary {
+    flex: none;
+    width: 100%;
+  }
 }
 
 @media (max-width: 640px) {
@@ -4323,6 +4345,8 @@ tbody tr:hover {
 
   .performance-strain-heading {
     display: grid;
+    gap: 14px;
+    padding: 18px 16px 0;
   }
 
   .performance-quality-heading {
@@ -4335,8 +4359,22 @@ tbody tr:hover {
   }
 
   .performance-strain-summary {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: 1fr;
+    gap: 12px;
     text-align: left;
+  }
+
+  .performance-strain-chart {
+    height: 230px;
+    padding: 10px 8px 16px;
+  }
+
+  .performance-strain-legend {
+    padding: 0 16px 14px;
+  }
+
+  .performance-quality-metric {
+    min-width: 0;
   }
 
   .performance-quality-summary {
@@ -4392,13 +4430,22 @@ tbody tr:hover {
     margin-inline: 18px;
   }
 
-  .general-summary-grid,
+  .general-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
   .sport-recap-grid {
     grid-template-columns: 1fr;
   }
 
   .general-summary-grid article {
-    padding: 18px;
+    gap: 5px;
+    padding: 15px 14px;
+  }
+
+  .general-summary-grid strong {
+    font-size: clamp(1.2rem, 5.2vw, 1.55rem);
   }
 
   .combined-zone-history-chart {
@@ -5110,6 +5157,14 @@ tbody tr:hover {
   font-size: 0.72rem;
 }
 
+.wrapped-eq-line {
+  line-height: 1.35;
+}
+
+.wrapped-eq-line strong {
+  font-size: 0.92rem;
+}
+
 .wrapped-delta {
   display: inline-flex;
   width: fit-content;
@@ -5188,8 +5243,7 @@ tbody tr:hover {
 }
 
 .wrapped-sports-list,
-.wrapped-time-slots,
-.wrapped-locations-list {
+.wrapped-time-slots {
   display: grid;
   gap: 12px;
 }
@@ -5300,6 +5354,18 @@ tbody tr:hover {
   text-align: right;
 }
 
+.wrapped-records-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.wrapped-discipline-switch {
+  flex-wrap: wrap;
+}
+
 .wrapped-records-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
@@ -5407,35 +5473,10 @@ tbody tr:hover {
   font-weight: 700;
 }
 
-.wrapped-location-row {
-  display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 0;
-  border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
-}
-
-.wrapped-location-row:last-child {
-  border-bottom: 0;
-}
-
-.wrapped-location-row small {
-  color: var(--muted);
-  font-size: 0.78rem;
-  font-variant-numeric: tabular-nums;
-}
-
-.wrapped-empty-note,
-.wrapped-footnote {
+.wrapped-empty-note {
   margin: 0;
   color: var(--muted);
   font-size: 0.84rem;
-}
-
-.wrapped-footnote {
-  margin-top: auto;
-  font-size: 0.74rem;
 }
 
 /* Modalità Storie (deck interattivo stile Spotify/Strava Wrapped) */
@@ -5542,6 +5583,79 @@ tbody tr:hover {
 
   .wrapped-story-nav span {
     display: none;
+  }
+}
+
+.ai-prompt-panel {
+  overflow: hidden;
+}
+
+.ai-prompt-heading {
+  align-items: center;
+  padding-bottom: 24px;
+}
+
+.ai-prompt-heading p:last-child {
+  max-width: 560px;
+  margin: 6px 0 0;
+}
+
+.ai-prompt-actions {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.ai-prompt-copy-button {
+  justify-content: center;
+  white-space: nowrap;
+}
+
+.ai-prompt-preview-toggle {
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--muted);
+  background: transparent;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 140ms ease, color 140ms ease;
+}
+
+.ai-prompt-preview-toggle:hover {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+.ai-prompt-preview {
+  max-height: 360px;
+  overflow: auto;
+  margin: 0;
+  padding: 18px 24px 22px;
+  border-top: 1px solid var(--line);
+  color: var(--ink);
+  background: var(--surface-soft);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.78rem;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+@media (max-width: 720px) {
+  .ai-prompt-heading {
+    display: grid;
+    align-items: stretch;
+    gap: 16px;
+  }
+
+  .ai-prompt-preview {
+    padding: 14px 16px 18px;
+    font-size: 0.72rem;
   }
 }
 

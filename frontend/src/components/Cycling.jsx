@@ -20,6 +20,7 @@ import LatestActivitySplits from './LatestActivitySplits.jsx'
 import LatestActivityRoute from './LatestRunRoute.jsx'
 import PeriodPicker from './PeriodPicker.jsx'
 import {
+  formatAnalyzedPeriod,
   formatDate,
   formatDistance,
   formatDuration,
@@ -61,6 +62,7 @@ function ComparisonCard({
   axisFormatter,
   lowerIsBetter = false,
   rangeLabel,
+  periodLabel,
   detail,
 }) {
   const status = comparisonStatus(latestValue, referenceValue, lowerIsBetter)
@@ -89,6 +91,11 @@ function ComparisonCard({
           {rangeLabel && (
             <p className="comparison-range">
               <strong>Range analizzato:</strong> {rangeLabel}
+            </p>
+          )}
+          {periodLabel && (
+            <p className={rangeLabel ? 'comparison-range comparison-period' : 'comparison-range'}>
+              <strong>Periodo analizzato:</strong> {periodLabel}
             </p>
           )}
         </div>
@@ -474,6 +481,8 @@ function Cycling({ activities }) {
     )
   }
 
+  const analyzedPeriod = formatAnalyzedPeriod(analysis)
+
   return (
     <div className="page-stack">
       <section className="page-heading latest-analysis-heading cycling-heading">
@@ -519,6 +528,7 @@ function Cycling({ activities }) {
           rangeLabel={analysis.latestSpeed
             ? `${formatSpeed(analysis.latestSpeed * 0.95)} – ${formatSpeed(analysis.latestSpeed * 1.05)}`
             : 'non disponibile'}
+          periodLabel={analyzedPeriod}
         />
         <ComparisonCard
           eyebrow="Velocità a pari sforzo"
@@ -532,6 +542,7 @@ function Cycling({ activities }) {
           rangeLabel={analysis.latestHeartRate
             ? `${Math.max(0, Math.round(analysis.latestHeartRate - 5))} – ${Math.round(analysis.latestHeartRate + 5)} bpm`
             : 'non disponibile'}
+          periodLabel={analyzedPeriod}
         />
         <ComparisonCard
           eyebrow="Prestazione sulla distanza"
@@ -545,6 +556,7 @@ function Cycling({ activities }) {
           rangeLabel={analysis.latestDistance
             ? `${formatDistance(analysis.latestDistance * 0.9)} – ${formatDistance(analysis.latestDistance * 1.1)}`
             : 'non disponibile'}
+          periodLabel={analyzedPeriod}
           detail={`Distanza di riferimento: ${formatDistance(analysis.latestDistance)}.`}
         />
         <ComparisonCard
@@ -560,6 +572,7 @@ function Cycling({ activities }) {
           })}
           axisFormatter={(value) => Number(value).toFixed(1)}
           rangeLabel="tutte le uscite con velocità e frequenza cardiaca valide"
+          periodLabel={analyzedPeriod}
         />
       </section>
 

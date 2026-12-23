@@ -69,3 +69,12 @@ export function formatSpeed(value) {
     maximumFractionDigits: 1,
   })} km/h`
 }
+
+// Restituisce il testo del periodo storico usato nei confronti di Raggi X.
+export function formatAnalyzedPeriod(analysis) {
+  if (!analysis?.usedRecentWindow) return 'Sempre'
+  const end = new Date(analysis.latest.startTimeLocal)
+  const start = new Date(end)
+  start.setFullYear(start.getFullYear() - 1)
+  return `Ultimi 12 mesi (${formatDate(start)} – ${formatDate(end)})`
+}

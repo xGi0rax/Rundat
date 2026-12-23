@@ -1,5 +1,6 @@
 import { beginningOfWeek, localDateKey } from '../utils/dateUtils.js'
 import { activityType } from './activityAnalysis.js'
+import { cyclingSpeedKmh } from './cyclingAnalysis.js'
 import { distanceKm, heartRate, paceMinutes } from './dashboardAnalysis.js'
 
 const MONTH_LABELS = ['Gen', 'Feb', 'Mar', 'Apr', 'Mag', 'Giu', 'Lug', 'Ago', 'Set', 'Ott', 'Nov', 'Dic']
@@ -11,28 +12,6 @@ const SPORT_META = [
   { key: 'padel', label: 'Padel', color: '#2f9d50', hasDistance: false },
   { key: 'other', label: 'Altri sport', color: '#87672d', hasDistance: true },
 ]
-const LOCATION_SUFFIX_RE = /\s+(corsa|ciclismo|bici|bicicletta|palestra|camminata|escursione|trekking|padel|altro|running|cycling|walking|hiking|trail\s*run(?:ning)?|indoor\s*cycling|forza|allenamento|cardio|nuoto|swimming|yoga|mtb)\s*$/i
-const GENERIC_NAMES = new Set([
-  'corsa',
-  'ciclismo',
-  'bici',
-  'palestra',
-  'padel',
-  'altro',
-  'camminata',
-  'escursione',
-  'allenamento',
-  'running',
-  'cycling',
-  'cardio',
-  'forza',
-  'nuoto',
-  'morning run',
-  'evening run',
-  'corsa del mattino',
-  'corsa pomeridiana',
-  'corsa serale',
-])
 
 function validDate(activity) {
   const date = new Date(activity?.startTimeLocal)
@@ -104,17 +83,6 @@ function summarizeBase(items) {
     longestWeekStreak: longestStreak(weekKeys, 7),
     longestDayStreak: longestStreak(dayKeys, 1),
   }
-}
-
-function extractLocation(activityName) {
-  if (!activityName || typeof activityName !== 'string') return null
-  const trimmed = activityName.trim()
-  if (!trimmed) return null
-  if (GENERIC_NAMES.has(trimmed.toLowerCase())) return null
-  const stripped = trimmed.replace(LOCATION_SUFFIX_RE, '').trim()
-  if (!stripped || stripped === trimmed || stripped.length < 3) return null
-  if (GENERIC_NAMES.has(stripped.toLowerCase())) return null
-  return stripped
 }
 
 function pickPersona({ topSports, zones, favoriteTimeOfDay, base }) {
@@ -277,7 +245,6 @@ export function analyzeWrapped(activities = [], selectedYear) {
   let trackedActivities = 0
   let hrWeightedSum = 0
   let hrWeight = 0
-  const locationsMap = new Map()
 
   yearActivities.forEach((activity) => {
     const date = validDate(activity)
@@ -315,11 +282,6 @@ export function analyzeWrapped(activities = [], selectedYear) {
     if (Number.isFinite(avgHr) && duration > 0) {
       hrWeightedSum += avgHr * duration
       hrWeight += duration
-    }
-
-    const location = extractLocation(activity.activityName)
-    if (location) {
-      locationsMap.set(location, (locationsMap.get(location) || 0) + 1)
     }
   })
 
@@ -373,9 +335,10 @@ export function analyzeWrapped(activities = [], selectedYear) {
     averageHR: hrWeight > 0 ? Math.round(hrWeightedSum / hrWeight) : null,
   }
 
-  // Record e momenti migliori dell'anno
+  // Record e momenti migliori dell'anno, sia globali sia per disciplina
   const runningYear = yearActivities.filter((activity) => activityType(activity) === 'running')
   const cyclingYear = yearActivities.filter((activity) => activityType(activity) === 'cycling')
+  const gymYear = yearActivities.filter((activity) => activityType(activity) === 'generic')
   const pickMax = (items, getter) => items.reduce((best, item) => {
     const value = Number(getter(item))
     if (!Number.isFinite(value) || value <= 0) return best
@@ -389,23 +352,43 @@ export function analyzeWrapped(activities = [], selectedYear) {
     return value < bestValue ? item : best
   }, null)
 
-  const records = {
-    longestRun: pickMax(runningYear, distanceKm),
-    longestRide: pickMax(cyclingYear, distanceKm),
-    longestDuration: pickMax(yearActivities, (activity) => activity.duration),
-    fastestRun: pickMin(
-      runningYear.filter((activity) => distanceKm(activity) >= 1),
-      paceMinutes,
-    ),
-    highestElevation: pickMax(yearActivities, (activity) => activity.elevationGain),
-    mostCalories: pickMax(yearActivities, (activity) => activity.calories),
-    highestMaxHR: pickMax(yearActivities, (activity) => activity.maxHR),
-  }
+  const buildCommonRecords = (items) => ({
+    longestDuration: pickMax(items, (activity) => activity.duration),
+    highestElevation: pickMax(items, (activity) => activity.elevationGain),
+    mostCalories: pickMax(items, (activity) => activity.calories),
+    highestMaxHR: pickMax(items, (activity) => activity.maxHR),
+    highestAvgHR: pickMax(items, heartRate),
+  })
 
-  const topLocations = [...locationsMap.entries()]
-    .map(([name, count]) => ({ name, count }))
-    .sort((first, second) => second.count - first.count || first.name.localeCompare(second.name))
-    .slice(0, 5)
+  const recordsByDiscipline = {
+    all: {
+      longestRun: pickMax(runningYear, distanceKm),
+      longestRide: pickMax(cyclingYear, distanceKm),
+      fastestRun: pickMin(
+        runningYear.filter((activity) => distanceKm(activity) >= 1),
+        paceMinutes,
+      ),
+      fastestRide: pickMax(cyclingYear, cyclingSpeedKmh),
+      ...buildCommonRecords(yearActivities),
+    },
+    running: {
+      longestRun: pickMax(runningYear, distanceKm),
+      fastestRun: pickMin(
+        runningYear.filter((activity) => distanceKm(activity) >= 1),
+        paceMinutes,
+      ),
+      ...buildCommonRecords(runningYear),
+    },
+    cycling: {
+      longestRide: pickMax(cyclingYear, distanceKm),
+      fastestRide: pickMax(cyclingYear, cyclingSpeedKmh),
+      ...buildCommonRecords(cyclingYear),
+    },
+    generic: {
+      ...buildCommonRecords(gymYear),
+    },
+  }
+  const records = recordsByDiscipline.all
 
   // Totali di sempre e badge "Anno record"
   const lifetimeBase = summarizeBase(activities)
@@ -459,7 +442,7 @@ export function analyzeWrapped(activities = [], selectedYear) {
     favoriteTimeOfDay: favoriteTimeOfDay?.count > 0 ? favoriteTimeOfDay : null,
     zones,
     records,
-    topLocations,
+    recordsByDiscipline,
     persona,
     lifetime,
     yearRecords,
