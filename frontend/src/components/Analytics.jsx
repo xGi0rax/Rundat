@@ -144,12 +144,13 @@ function createContinuousWeeks(start, end) {
 
 // Gestisce aggregate weeks.
 function aggregateWeeks(activities, start, end) {
-  const weeks = createContinuousWeeks(start, end)
+  const weekStart = beginningOfWeek(start)
+  const weeks = createContinuousWeeks(weekStart, end)
   const byDate = new Map(weeks.map((week) => [week.date, week]))
 
   activities.forEach((activity) => {
     const activityDate = new Date(activity.startTimeLocal)
-    if (Number.isNaN(activityDate.getTime()) || activityDate < start || activityDate > end) return
+    if (Number.isNaN(activityDate.getTime()) || activityDate < weekStart || activityDate > end) return
 
     const week = byDate.get(localDateKey(beginningOfWeek(activityDate)))
     if (!week) return
@@ -222,7 +223,7 @@ function aggregateVolume(activities, granularity, period) {
     const activityDate = new Date(activity.startTimeLocal)
     if (
       Number.isNaN(activityDate.getTime())
-      || activityDate < selectedStart
+      || activityDate < start
       || activityDate > now
     ) return
 

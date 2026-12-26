@@ -103,10 +103,14 @@ function beginningOfTrendPeriod(date, granularity) {
   return beginningOfWeek(date)
 }
 
-function periodAlignmentLabel(unit) {
+function periodAlignmentLabel(unit, granularity) {
+  if (unit === 'week') return 'Fai partire la settimana da lunedì'
+  if (granularity === 'week') {
+    if (unit === 'month') return "Fai partire dal lunedì della settimana con l'inizio del mese"
+    if (unit === 'year') return "Fai partire dal lunedì della settimana con l'inizio dell'anno"
+  }
   if (unit === 'month') return 'Fai partire a inizio mese'
-  if (unit === 'year') return 'Fai partire a inizio anno'
-  return 'Fai partire la settimana da lunedì'
+  return 'Fai partire a inizio anno'
 }
 
 function alignedPeriodStart(period, referenceDate) {
@@ -159,7 +163,7 @@ function aggregateTrends(activities, start, end, granularity) {
 
   activities.forEach((activity) => {
     const activityDate = new Date(activity.startTimeLocal)
-    if (Number.isNaN(activityDate.getTime()) || activityDate < start || activityDate > end) return
+    if (Number.isNaN(activityDate.getTime()) || activityDate < bucketStart || activityDate > end) return
     const trendPeriod = byDate.get(
       localDateKey(beginningOfTrendPeriod(activityDate, granularity)),
     )
@@ -456,11 +460,12 @@ function Trends({ activities, allActivities = activities }) {
   const [alignPeriod, setAlignPeriod] = useState(false)
   const dateRange = useMemo(() => {
     const end = new Date()
+    const rawStart = alignPeriod ? alignedPeriodStart(period, end) : periodStart(period, end)
     return {
-      start: alignPeriod ? alignedPeriodStart(period, end) : periodStart(period, end),
+      start: alignPeriod && granularity === 'week' ? beginningOfWeek(rawStart) : rawStart,
       end,
     }
-  }, [alignPeriod, period])
+  }, [alignPeriod, granularity, period])
   const analysis = useMemo(() => {
     const data = aggregateTrends(activities, dateRange.start, dateRange.end, granularity)
     return {
@@ -492,7 +497,7 @@ function Trends({ activities, allActivities = activities }) {
               checked={alignPeriod}
               onChange={(event) => setAlignPeriod(event.target.checked)}
             />
-            {periodAlignmentLabel(period.unit)}
+            {periodAlignmentLabel(period.unit, granularity)}
           </label>
           <div
             className="period-control trend-period-control"

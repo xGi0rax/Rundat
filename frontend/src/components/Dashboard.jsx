@@ -1345,7 +1345,7 @@ function Dashboard({ activities }) {
 
       <RunningVisualAnalysis activities={activities} latest={analysis.latest} />
 
-      <LatestRunPromptPanel analysis={analysis} />
+      <LatestRunPromptPanel analysis={analysis} activities={activities} />
     </div>
   )
 }
