@@ -413,3 +413,72 @@ export function analyzeDashboard(activities) {
     regularitySampleCount: comparablePaces.length,
   }
 }
+
+// Calcola regressione lineare passo/FC e deviazione standard dei residui per lo scatter.
+export function computePaceHrTrend(points) {
+  const valid = points.filter(
+    (point) => Number.isFinite(point?.heartRate) && Number.isFinite(point?.pace),
+  )
+  const count = valid.length
+  if (count < 2) return null
+
+  const meanX = valid.reduce((sum, point) => sum + point.heartRate, 0) / count
+  const meanY = valid.reduce((sum, point) => sum + point.pace, 0) / count
+  let numerator = 0
+  let denominator = 0
+  let minHr = Infinity
+  let maxHr = -Infinity
+
+  valid.forEach((point) => {
+    const dx = point.heartRate - meanX
+    numerator += dx * (point.pace - meanY)
+    denominator += dx * dx
+    if (point.heartRate < minHr) minHr = point.heartRate
+    if (point.heartRate > maxHr) maxHr = point.heartRate
+  })
+
+  if (denominator <= 1e-9) return null
+  const slope = numerator / denominator
+  const intercept = meanY - slope * meanX
+
+  let residualStdDev = null
+  if (count >= 3) {
+    const sumSquaredResiduals = valid.reduce((sum, point) => {
+      const residual = point.pace - (intercept + slope * point.heartRate)
+      return sum + residual * residual
+    }, 0)
+    residualStdDev = Math.sqrt(sumSquaredResiduals / (count - 2))
+  }
+
+  return {
+    slope,
+    intercept,
+    residualStdDev,
+    minHr,
+    maxHr,
+    count,
+  }
+}
+
+// Restituisce i punti sul fronte di Pareto (non dominati: passo più veloce a parità o meno FC).
+export function computeParetoFrontier(points) {
+  const valid = points.filter(
+    (point) => Number.isFinite(point?.heartRate) && Number.isFinite(point?.pace),
+  )
+  if (!valid.length) return []
+
+  const sorted = [...valid].sort((a, b) => (
+    a.heartRate !== b.heartRate ? a.heartRate - b.heartRate : a.pace - b.pace
+  ))
+
+  const frontier = []
+  let bestPace = Infinity
+  sorted.forEach((point) => {
+    if (point.pace < bestPace - 1e-9) {
+      frontier.push(point)
+      bestPace = point.pace
+    }
+  })
+
+  return frontier
+}

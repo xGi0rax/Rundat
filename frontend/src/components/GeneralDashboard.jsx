@@ -342,7 +342,7 @@ function MonthlyActivityPanel({ title, data, showDistance = true }) {
 function GeneralDashboard({ activities, syncState, onSync }) {
   const [period, setPeriod] = useState({ amount: 1, unit: 'week' })
   const [periodOffset, setPeriodOffset] = useState(0)
-  const [alignToMonday, setAlignToMonday] = useState(false)
+  const [alignToMonday, setAlignToMonday] = useState(true)
   const referenceDate = useMemo(() => new Date(), [])
   const ranges = useMemo(
     () => comparisonRanges(period, alignToMonday, referenceDate, periodOffset),
@@ -352,10 +352,6 @@ function GeneralDashboard({ activities, syncState, onSync }) {
   const analysis = useMemo(
     () => analyzeCombinedActivities(activities, period, referenceDate, currentRange),
     [activities, currentRange, period, referenceDate],
-  )
-  const dominant = analysis.zones.reduce(
-    (largest, zone) => (zone.seconds > largest.seconds ? zone : largest),
-    analysis.zones[0],
   )
   const easySeconds = analysis.zones[0].seconds + analysis.zones[1].seconds
   const mediumSeconds = analysis.zones[2].seconds
@@ -458,16 +454,6 @@ function GeneralDashboard({ activities, syncState, onSync }) {
           <span>Tempo totale</span>
           <strong>{formatDuration(analysis.totalDuration)}</strong>
           <small>hh:mm:ss</small>
-        </article>
-        <article>
-          <span>Tempo con zone</span>
-          <strong>{formatDuration(analysis.trackedSeconds)}</strong>
-          <small>{analysis.trackedActivities} attività con dati cardio</small>
-        </article>
-        <article>
-          <span>Zona prevalente</span>
-          <strong>{analysis.trackedSeconds ? `Z${dominant.zone}` : '—'}</strong>
-          <small>{analysis.trackedSeconds ? formatDuration(dominant.seconds) : 'Dati non disponibili'}</small>
         </article>
       </section>
 

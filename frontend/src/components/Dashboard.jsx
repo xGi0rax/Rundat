@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import {
   Bar,
   BarChart,
@@ -10,6 +10,10 @@ import {
   Tooltip,
   XAxis,
   YAxis,
+  usePlotArea,
+  useXAxisDomain,
+  useXAxisScale,
+  useYAxisScale,
 } from 'recharts'
 import ActivityDetailModal from './ActivityDetailModal.jsx'
 import ChartContainer from './ChartContainer.jsx'
@@ -31,6 +35,8 @@ import {
 import {
   analyzeDashboard,
   comparisonStatus,
+  computePaceHrTrend,
+  computeParetoFrontier,
   confidenceFor,
   distanceKm,
   heartRate,
@@ -565,10 +571,192 @@ function DistanceRangeSlider({
   )
 }
 
+// Overlay SVG dentro ScatterChart: linea di tendenza, fascia ±1 DS, scarto verticale ultima corsa e fronte di Pareto.
+function EffortScatterOverlays({
+  trend,
+  paretoPoints,
+  showPareto,
+  latestPoint,
+  showLatest,
+}) {
+  const clipId = useId()
+  const plotArea = usePlotArea()
+  const xScale = useXAxisScale()
+  const yScale = useYAxisScale()
+  const xDomain = useXAxisDomain()
+
+  if (!plotArea || !xScale || !yScale) return null
+
+  const xStart = Array.isArray(xDomain) && Number.isFinite(xDomain[0])
+    ? xDomain[0]
+    : trend?.minHr
+  const xEnd = Array.isArray(xDomain) && Number.isFinite(xDomain[1])
+    ? xDomain[1]
+    : trend?.maxHr
+
+  let trendElements = null
+  if (trend && Number.isFinite(xStart) && Number.isFinite(xEnd) && xEnd > xStart) {
+    const predict = (hr) => trend.intercept + trend.slope * hr
+    const x1 = xScale(xStart)
+    const x2 = xScale(xEnd)
+    const y1 = yScale(predict(xStart))
+    const y2 = yScale(predict(xEnd))
+    if ([x1, x2, y1, y2].every(Number.isFinite)) {
+      let bandPoints = null
+      if (Number.isFinite(trend.residualStdDev) && trend.residualStdDev > 0) {
+        const y1Top = yScale(predict(xStart) - trend.residualStdDev)
+        const y2Top = yScale(predict(xEnd) - trend.residualStdDev)
+        const y2Bottom = yScale(predict(xEnd) + trend.residualStdDev)
+        const y1Bottom = yScale(predict(xStart) + trend.residualStdDev)
+        if ([y1Top, y2Top, y2Bottom, y1Bottom].every(Number.isFinite)) {
+          bandPoints = `${x1},${y1Top} ${x2},${y2Top} ${x2},${y2Bottom} ${x1},${y1Bottom}`
+        }
+      }
+      trendElements = (
+        <g clipPath={`url(#${clipId})`}>
+          {bandPoints && (
+            <polygon
+              points={bandPoints}
+              fill="var(--accent)"
+              fillOpacity={0.11}
+            />
+          )}
+          <line
+            x1={x1}
+            y1={y1}
+            x2={x2}
+            y2={y2}
+            stroke="var(--accent)"
+            strokeWidth={2}
+            strokeOpacity={0.85}
+            strokeDasharray="6 4"
+          />
+        </g>
+      )
+    }
+  }
+
+  let paretoElements = null
+  if (showPareto && paretoPoints.length > 0) {
+    const coords = paretoPoints
+      .map((point) => ({ x: xScale(point.heartRate), y: yScale(point.pace) }))
+      .filter((coord) => Number.isFinite(coord.x) && Number.isFinite(coord.y))
+    if (coords.length > 0) {
+      paretoElements = (
+        <g clipPath={`url(#${clipId})`}>
+          {coords.length >= 2 && (
+            <polyline
+              points={coords.map((coord) => `${coord.x},${coord.y}`).join(' ')}
+              fill="none"
+              stroke="#ef5b24"
+              strokeWidth={2}
+              strokeOpacity={0.9}
+              strokeLinejoin="round"
+              strokeLinecap="round"
+            />
+          )}
+          {coords.map((coord, index) => (
+            <circle
+              key={`${coord.x}-${coord.y}-${index}`}
+              cx={coord.x}
+              cy={coord.y}
+              r={8.5}
+              fill="none"
+              stroke="#ef5b24"
+              strokeWidth={1.75}
+              strokeOpacity={0.9}
+            />
+          ))}
+        </g>
+      )
+    }
+  }
+
+  let latestConnector = null
+  if (
+    showLatest
+    && latestPoint
+    && trend
+    && Number.isFinite(latestPoint.heartRate)
+    && Number.isFinite(latestPoint.pace)
+  ) {
+    const expectedPace = trend.intercept + trend.slope * latestPoint.heartRate
+    const latestX = xScale(latestPoint.heartRate)
+    const latestY = yScale(latestPoint.pace)
+    const expectedY = yScale(expectedPace)
+    if (
+      [latestX, latestY, expectedY].every(Number.isFinite)
+      && Math.abs(latestY - expectedY) >= 2
+    ) {
+      const connectorColor = latestPoint.pace <= expectedPace ? 'var(--accent)' : '#d97706'
+      latestConnector = (
+        <g clipPath={`url(#${clipId})`}>
+          <line
+            x1={latestX}
+            y1={latestY}
+            x2={latestX}
+            y2={expectedY}
+            stroke={connectorColor}
+            strokeWidth={1.75}
+            strokeDasharray="3 3"
+            strokeOpacity={0.95}
+          />
+          <circle
+            cx={latestX}
+            cy={expectedY}
+            r={3}
+            fill={connectorColor}
+            fillOpacity={0.9}
+          />
+        </g>
+      )
+    }
+  }
+
+  return (
+    <g pointerEvents="none">
+      <defs>
+        <clipPath id={clipId}>
+          <rect
+            x={plotArea.x}
+            y={plotArea.y}
+            width={plotArea.width}
+            height={plotArea.height}
+          />
+        </clipPath>
+      </defs>
+      {trendElements}
+      {latestConnector}
+      {paretoElements}
+    </g>
+  )
+}
+
 // Tooltip personalizzato leggibile in light e dark mode per gli scatter di sforzo.
-function EffortScatterTooltip({ active, payload, includeDistance = false }) {
+function EffortScatterTooltip({
+  active,
+  payload,
+  includeDistance = false,
+  trend = null,
+}) {
   const point = payload?.[0]?.payload
   if (!active || !point) return null
+
+  let deltaLabel = null
+  let deltaClass = ''
+  if (trend && Number.isFinite(point.heartRate) && Number.isFinite(point.pace)) {
+    const expectedPace = trend.intercept + trend.slope * point.heartRate
+    const deltaSeconds = Math.round((point.pace - expectedPace) * 60)
+    if (deltaSeconds === 0) {
+      deltaLabel = 'In linea'
+    } else if (deltaSeconds < 0) {
+      deltaLabel = `${deltaSeconds} s/km`
+      deltaClass = 'effort-delta-better'
+    } else {
+      deltaLabel = `+${deltaSeconds} s/km`
+      deltaClass = 'effort-delta-slower'
+    }
+  }
 
   return (
     <div className="splits-tooltip">
@@ -591,6 +779,12 @@ function EffortScatterTooltip({ active, payload, includeDistance = false }) {
           <dt>Passo</dt>
           <dd>{Number.isFinite(point.pace) ? `${formatPaceDecimal(point.pace)} /km` : '—'}</dd>
         </div>
+        {deltaLabel && (
+          <div>
+            <dt>Vs linea</dt>
+            <dd className={deltaClass}>{deltaLabel}</dd>
+          </div>
+        )}
       </dl>
     </div>
   )
@@ -601,17 +795,31 @@ function EffortScatterPlot({
   historicalData,
   latestPoint,
   showLatest,
+  showPareto = false,
   onSelect,
   includeDistanceInTooltip = false,
 }) {
   const medianHeartRate = median(historicalData.map((point) => point.heartRate))
   const medianPace = median(historicalData.map((point) => point.pace))
+  const trend = useMemo(() => computePaceHrTrend(historicalData), [historicalData])
+  const paretoPoints = useMemo(() => {
+    if (!showPareto) return []
+    const allPoints = showLatest && latestPoint ? [...historicalData, latestPoint] : historicalData
+    return computeParetoFrontier(allPoints)
+  }, [historicalData, latestPoint, showLatest, showPareto])
 
   return (
     <div className="effort-map-chart">
       <ChartContainer>
         <ScatterChart margin={{ top: 14, right: 28, left: 4, bottom: 10 }}>
           <CartesianGrid stroke="var(--chart-grid)" />
+          <EffortScatterOverlays
+            trend={trend}
+            paretoPoints={paretoPoints}
+            showPareto={showPareto}
+            latestPoint={latestPoint}
+            showLatest={showLatest}
+          />
           <XAxis
             type="number"
             dataKey="heartRate"
@@ -634,7 +842,12 @@ function EffortScatterPlot({
           />
           <Tooltip
             cursor={{ strokeDasharray: '4 4' }}
-            content={<EffortScatterTooltip includeDistance={includeDistanceInTooltip} />}
+            content={(
+              <EffortScatterTooltip
+                includeDistance={includeDistanceInTooltip}
+                trend={trend}
+              />
+            )}
           />
           {medianHeartRate != null && (
             <ReferenceLine x={medianHeartRate} stroke="var(--chart-muted)" strokeDasharray="5 5" />
@@ -670,7 +883,8 @@ function EffortScatterPlot({
 function EffortScatter({ historical, latest }) {
   const referenceDate = new Date(latest.startTimeLocal)
   const pickerActivities = [...historical, latest]
-  const [period, setPeriod] = useState({ amount: 1, unit: 'year' })
+  const [period, setPeriod] = useState({ amount: 6, unit: 'month' })
+  const [showPareto, setShowPareto] = useState(false)
   const [selectedActivity, setSelectedActivity] = useState(null)
   const normalizedPeriod = normalizePeriod(period, pickerActivities, referenceDate)
   const selectedRange = periodRange(normalizedPeriod, 0, referenceDate)
@@ -718,14 +932,28 @@ function EffortScatter({ historical, latest }) {
       </div>
       {hasLatestPoint && historicalData.length ? (
         <>
-          <div className="effort-map-legend">
-            <span><i className="historical" /> Corse precedenti</span>
-            <span><i className="latest" /> Ultima corsa</span>
+          <div className="effort-map-toolbar">
+            <div className="effort-map-legend">
+              <span><i className="historical" /> Corse precedenti</span>
+              <span><i className="latest" /> Ultima corsa</span>
+              <span><i className="trend-line" /> Linea di tendenza</span>
+              <span><i className="trend-band" /> Fascia tipica</span>
+              {showPareto && <span><i className="pareto" /> Fronte di Pareto</span>}
+            </div>
+            <label className="effort-pareto-toggle">
+              <input
+                type="checkbox"
+                checked={showPareto}
+                onChange={(event) => setShowPareto(event.target.checked)}
+              />
+              <span>Fronte di Pareto</span>
+            </label>
           </div>
           <EffortScatterPlot
             historicalData={historicalData}
             latestPoint={latestPoint}
             showLatest
+            showPareto={showPareto}
             onSelect={setSelectedActivity}
           />
         </>
@@ -749,6 +977,7 @@ function EffortScatter({ historical, latest }) {
 // Scatter filtrato per intervallo di distanza tramite slider a doppio cursore.
 function DistanceEffortScatter({ historical, latest }) {
   const [sliderOpen, setSliderOpen] = useState(false)
+  const [showPareto, setShowPareto] = useState(false)
   const [selectedActivity, setSelectedActivity] = useState(null)
 
   const allPoints = useMemo(() => {
@@ -783,12 +1012,22 @@ function DistanceEffortScatter({ historical, latest }) {
     return max > min ? [min, max] : [min, min + 1]
   }, [allPoints])
 
-  const [range, setRange] = useState(bounds)
+  const defaultRange = useMemo(() => {
+    const latestDistance = allPoints.latest.distance
+    if (!Number.isFinite(latestDistance) || latestDistance <= 0) return bounds
+    const roundToHalf = (value) => Math.round(value * 2) / 2
+    const low = Math.max(bounds[0], Math.min(bounds[1], roundToHalf(latestDistance * 0.85)))
+    const high = Math.max(low, Math.min(bounds[1], roundToHalf(latestDistance * 1.15)))
+    return [low, high]
+  }, [allPoints.latest.distance, bounds])
+
+  const [customRange, setCustomRange] = useState(null)
+  const range = customRange ?? defaultRange
   const clampedRange = [
     Math.max(bounds[0], Math.min(bounds[1], range[0])),
     Math.max(bounds[0], Math.min(bounds[1], range[1])),
   ]
-  const activeRange = clampedRange[0] <= clampedRange[1] ? clampedRange : bounds
+  const activeRange = clampedRange[0] <= clampedRange[1] ? clampedRange : defaultRange
 
   const filteredHistorical = allPoints.historical.filter(
     (point) => point.distance >= activeRange[0] && point.distance <= activeRange[1],
@@ -837,25 +1076,39 @@ function DistanceEffortScatter({ historical, latest }) {
           minBound={bounds[0]}
           maxBound={bounds[1]}
           value={activeRange}
-          onChange={setRange}
-          onReset={() => setRange(bounds)}
+          onChange={setCustomRange}
+          onReset={() => setCustomRange(bounds)}
           matchCount={totalInRange}
         />
       )}
 
       {hasChartData ? (
         <>
-          <div className="effort-map-legend">
-            <span><i className="historical" /> Corse precedenti ({filteredHistorical.length})</span>
-            <span>
-              <i className="latest" />
-              {latestInRange ? 'Ultima corsa' : 'Ultima corsa fuori intervallo'}
-            </span>
+          <div className="effort-map-toolbar">
+            <div className="effort-map-legend">
+              <span><i className="historical" /> Corse precedenti ({filteredHistorical.length})</span>
+              <span>
+                <i className="latest" />
+                {latestInRange ? 'Ultima corsa' : 'Ultima corsa fuori intervallo'}
+              </span>
+              <span><i className="trend-line" /> Linea di tendenza</span>
+              <span><i className="trend-band" /> Fascia tipica</span>
+              {showPareto && <span><i className="pareto" /> Fronte di Pareto</span>}
+            </div>
+            <label className="effort-pareto-toggle">
+              <input
+                type="checkbox"
+                checked={showPareto}
+                onChange={(event) => setShowPareto(event.target.checked)}
+              />
+              <span>Fronte di Pareto</span>
+            </label>
           </div>
           <EffortScatterPlot
             historicalData={filteredHistorical}
             latestPoint={allPoints.latest}
             showLatest={latestInRange}
+            showPareto={showPareto}
             onSelect={setSelectedActivity}
             includeDistanceInTooltip
           />

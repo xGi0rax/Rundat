@@ -4,6 +4,8 @@ import test from 'node:test'
 import {
   analyzeDashboard,
   comparisonStatus,
+  computePaceHrTrend,
+  computeParetoFrontier,
   heartRateZoneSummary,
   median,
   paceMinutes,
@@ -98,4 +100,44 @@ test('combined daily heart-rate zones keep consecutive local dates separate', ()
   assert.equal(day16.z4, 0)
   assert.equal(day17.z2, 0)
   assert.equal(day17.z4, 15)
+})
+
+test('computePaceHrTrend calculates slope, intercept and residual std dev', () => {
+  const collinear = [
+    { heartRate: 140, pace: 6.0 },
+    { heartRate: 150, pace: 5.5 },
+    { heartRate: 160, pace: 5.0 },
+  ]
+  const trend = computePaceHrTrend(collinear)
+  assert.ok(trend)
+  assert.ok(Math.abs(trend.slope - (-0.05)) < 1e-9)
+  assert.ok(Math.abs(trend.intercept - 13.0) < 1e-9)
+  assert.ok(Math.abs(trend.residualStdDev) < 1e-9)
+  assert.equal(computePaceHrTrend([{ heartRate: 150, pace: 5.5 }]), null)
+  assert.equal(computePaceHrTrend([
+    { heartRate: 150, pace: 5.5 },
+    { heartRate: 150, pace: 5.2 },
+  ]), null)
+
+  const noisy = [
+    { heartRate: 140, pace: 6.2 },
+    { heartRate: 150, pace: 5.3 },
+    { heartRate: 160, pace: 5.1 },
+    { heartRate: 170, pace: 4.9 },
+  ]
+  const noisyTrend = computePaceHrTrend(noisy)
+  assert.ok(noisyTrend.residualStdDev > 0)
+})
+
+test('computeParetoFrontier keeps only non-dominated runs ordered by HR', () => {
+  const points = [
+    { id: 'a', heartRate: 140, pace: 6.0 },
+    { id: 'b', heartRate: 140, pace: 6.2 }, // dominated by a
+    { id: 'c', heartRate: 145, pace: 6.1 }, // dominated by a
+    { id: 'd', heartRate: 150, pace: 5.4 }, // frontier
+    { id: 'e', heartRate: 155, pace: 5.5 }, // dominated by d
+    { id: 'f', heartRate: 165, pace: 4.9 }, // frontier
+  ]
+  const frontier = computeParetoFrontier(points)
+  assert.deepEqual(frontier.map((p) => p.id), ['a', 'd', 'f'])
 })
