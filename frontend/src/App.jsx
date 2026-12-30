@@ -64,25 +64,6 @@ function MenuIcon({ type }) {
         </>
       ),
     },
-    analytics: {
-      outline: (
-        <>
-          <path d="M4 20V11" />
-          <path d="M10 20V5" />
-          <path d="M16 20v-7" />
-          <path d="M22 20V8" />
-          <path d="M2 20h20" />
-        </>
-      ),
-      filled: (
-        <>
-          <rect x="2" y="11" width="4" height="10" rx="1.2" fill="currentColor" stroke="none" />
-          <rect x="8" y="4" width="4" height="17" rx="1.2" fill="currentColor" stroke="none" />
-          <rect x="14" y="13" width="4" height="8" rx="1.2" fill="currentColor" stroke="none" />
-          <rect x="20" y="7" width="4" height="14" rx="1.2" fill="currentColor" stroke="none" />
-        </>
-      ),
-    },
     trends: {
       outline: (
         <>
@@ -412,10 +393,7 @@ function App() {
               />
             )}
             {view === 'running' && (
-              <Running
-                activities={runningActivities}
-                allActivities={data.activities}
-              />
+              <Running activities={runningActivities} />
             )}
             {view === 'wrapped' && (
               <Wrapped activities={data.activities} />

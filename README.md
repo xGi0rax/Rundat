@@ -75,16 +75,13 @@ npm run check
 
 - `GET /api/health`
 - `GET /api/activities`
-- `GET /api/race-predictions`
+- `GET /api/activities/{activity_id}/route`
+- `GET /api/activities/{activity_id}/splits`
 - `POST /api/diagnostics/garmin-form?days=7`
 - `GET /api/dashboard`
 - `POST /api/sync/csv`
 - `POST /api/sync/garmin`
 - `GET /api/sync/history`
-
-La sincronizzazione Garmin importa anche lo storico delle previsioni gara
-giornaliere e mensili tramite l'endpoint ufficiale Garmin. La card Trend usa
-questi valori già calcolati da Garmin e non ricalcola localmente i tempi.
 
 La diagnostica Garmin interroga per gli ultimi giorni le metriche di forma,
 recupero e prestazione disponibili nel client `garminconnect` (readiness,

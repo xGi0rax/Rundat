@@ -1,12 +1,13 @@
 import Cycling from './Cycling.jsx'
 import Dashboard from './Dashboard.jsx'
+import SectionSwitcher from './SectionSwitcher.jsx'
 
 const sportOptions = [
   { value: 'running', label: 'Corsa' },
   { value: 'cycling', label: 'Bici' },
 ]
 
-// Gestisce sports.
+// Pagina Raggi X con selettore tra Corsa e Bici.
 function Sports({
   sport,
   onSportChange,
@@ -15,29 +16,14 @@ function Sports({
 }) {
   return (
     <div className="sports-page">
-      <section className="sport-switcher" aria-label="Seleziona la disciplina">
-        <div className="sport-switcher-copy">
-          <span>Disciplina</span>
-          <strong>Scegli quali dati visualizzare</strong>
-        </div>
-        <div className="sport-switcher-options" role="group" aria-label="Disciplina visualizzata">
-          {sportOptions.map((option) => {
-            const isActive = sport === option.value
-
-            return (
-              <button
-                key={option.value}
-                type="button"
-                className={isActive ? 'sport-switcher-button active' : 'sport-switcher-button'}
-                aria-pressed={isActive}
-                onClick={() => onSportChange(option.value)}
-              >
-                <span>{option.label}</span>
-              </button>
-            )
-          })}
-        </div>
-      </section>
+      <SectionSwitcher
+        eyebrow="Disciplina"
+        sectionAriaLabel="Seleziona la disciplina"
+        groupAriaLabel="Disciplina visualizzata"
+        options={sportOptions}
+        value={sport}
+        onChange={onSportChange}
+      />
 
       {sport === 'cycling' ? (
         <Cycling activities={cyclingActivities} />

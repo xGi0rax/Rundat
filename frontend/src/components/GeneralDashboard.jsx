@@ -11,10 +11,15 @@ import {
   YAxis,
 } from 'recharts'
 import ChartContainer from './ChartContainer.jsx'
+import PerformanceOverview from './PerformanceOverview.jsx'
 import PeriodPicker from './PeriodPicker.jsx'
 import { activityType, analyzeCombinedActivities } from '../domain/activityAnalysis.js'
 import { HEART_RATE_ZONE_COLORS } from '../domain/dashboardAnalysis.js'
-import { periodRange, shiftPeriod } from '../domain/periods.js'
+import {
+  alignedPeriodRange,
+  periodAlignmentLabel,
+  periodRange,
+} from '../domain/periods.js'
 import { formatDate, formatDistance, formatDuration } from '../utils/formatters.js'
 
 // Gestisce history label.
@@ -65,37 +70,6 @@ function ZoneBarShape({ x, y, width, height, fill, payload, index }) {
       )}
     </g>
   )
-}
-
-function periodAlignmentLabel(unit) {
-  if (unit === 'month') return 'Fai partire a inizio mese'
-  if (unit === 'year') return "Fai partire a inizio anno"
-  return 'Fai partire la settimana da lunedì'
-}
-
-function alignedPeriodRange(period, referenceDate, offset = 0) {
-  const anchor = new Date(referenceDate)
-  if (period.unit === 'week') {
-    const dayFromMonday = (anchor.getDay() + 6) % 7
-    anchor.setDate(anchor.getDate() - dayFromMonday)
-  } else if (period.unit === 'month') {
-    anchor.setDate(1)
-  } else {
-    anchor.setMonth(0, 1)
-  }
-  anchor.setHours(0, 0, 0, 0)
-
-  const unitPeriod = { amount: 1, unit: period.unit }
-  const blockStart = shiftPeriod(
-    anchor,
-    unitPeriod,
-    -((period.amount - 1) + (period.amount * offset)),
-  )
-  const nextBlockStart = shiftPeriod(blockStart, unitPeriod, period.amount)
-  return {
-    start: blockStart,
-    end: offset === 0 ? new Date(referenceDate) : new Date(nextBlockStart.getTime() - 1),
-  }
 }
 
 function comparisonRanges(
@@ -719,6 +693,7 @@ function GeneralDashboard({ activities, syncState, onSync }) {
         )}
       </section>
 
+      <PerformanceOverview activities={activities} />
     </div>
   )
 }

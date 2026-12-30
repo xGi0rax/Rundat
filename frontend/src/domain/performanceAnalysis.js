@@ -1,12 +1,7 @@
 import { beginningOfWeek, localDateKey } from '../utils/dateUtils.js'
+import { activityDistanceKm } from './dashboardAnalysis.js'
 
 const zoneWeights = [1, 1.5, 2, 3, 4]
-
-function activityDistanceKm(activity) {
-  const distance = Number(activity.km)
-  if (Number.isFinite(distance)) return distance
-  return Math.max(0, Number(activity.distance) / 1000 || 0)
-}
 
 function activityDate(activity) {
   const date = new Date(activity.startTimeLocal)

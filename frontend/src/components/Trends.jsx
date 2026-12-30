@@ -9,10 +9,19 @@ import {
 } from 'recharts'
 import ChartContainer from './ChartContainer.jsx'
 import PeriodPicker from './PeriodPicker.jsx'
-import PerformanceOverview from './PerformanceOverview.jsx'
-import { beginningOfWeek, localDateKey } from '../utils/dateUtils.js'
+import {
+  beginningOfMonth,
+  beginningOfWeek,
+  beginningOfYear,
+  localDateKey,
+} from '../utils/dateUtils.js'
 import { formatDate, formatDistance, formatPaceDecimal } from '../utils/formatters.js'
-import { periodStart } from '../domain/periods.js'
+import { activityDistanceKm } from '../domain/dashboardAnalysis.js'
+import {
+  alignedPeriodStart,
+  periodAlignmentLabel,
+  periodStart,
+} from '../domain/periods.js'
 
 const trendGranularities = [
   { value: 'week', label: 'Settimana' },
@@ -80,62 +89,11 @@ const metricDefinitions = [
 
 ]
 
-// Gestisce beginning of month.
-function beginningOfMonth(date) {
-  const result = new Date(date)
-  result.setDate(1)
-  result.setHours(0, 0, 0, 0)
-  return result
-}
-
-// Gestisce beginning of year.
-function beginningOfYear(date) {
-  const result = new Date(date)
-  result.setMonth(0, 1)
-  result.setHours(0, 0, 0, 0)
-  return result
-}
-
 // Gestisce beginning of trend period.
 function beginningOfTrendPeriod(date, granularity) {
   if (granularity === 'month') return beginningOfMonth(date)
   if (granularity === 'year') return beginningOfYear(date)
   return beginningOfWeek(date)
-}
-
-function periodAlignmentLabel(unit, granularity) {
-  if (unit === 'week') return 'Fai partire la settimana da lunedì'
-  if (granularity === 'week') {
-    if (unit === 'month') return "Fai partire dal lunedì della settimana con l'inizio del mese"
-    if (unit === 'year') return "Fai partire dal lunedì della settimana con l'inizio dell'anno"
-  }
-  if (unit === 'month') return 'Fai partire a inizio mese'
-  return 'Fai partire a inizio anno'
-}
-
-function alignedPeriodStart(period, referenceDate) {
-  const anchor = period.unit === 'week'
-    ? beginningOfWeek(referenceDate)
-    : period.unit === 'month'
-      ? beginningOfMonth(referenceDate)
-      : beginningOfYear(referenceDate)
-  const blockStart = new Date(anchor)
-  if (period.unit === 'week') {
-    blockStart.setDate(blockStart.getDate() - ((period.amount - 1) * 7))
-  } else if (period.unit === 'month') {
-    blockStart.setMonth(blockStart.getMonth() - (period.amount - 1))
-  } else {
-    blockStart.setFullYear(blockStart.getFullYear() - (period.amount - 1))
-  }
-  return blockStart
-}
-
-// Gestisce activity distance km.
-function activityDistanceKm(activity) {
-  const km = Number(activity.km)
-  if (Number.isFinite(km)) return km
-  const metres = Number(activity.distance)
-  return Number.isFinite(metres) ? metres / 1000 : 0
 }
 
 // Gestisce aggregate trends.
@@ -453,7 +411,7 @@ function TrendChart({ metric: baseMetric, data, granularity }) {
 }
 
 // Gestisce trends.
-function Trends({ activities, allActivities = activities }) {
+function Trends({ activities }) {
   const [period, setPeriod] = useState({ amount: 8, unit: 'month' })
   const [granularity, setGranularity] = useState('week')
   const [excludeEmptyPeriods, setExcludeEmptyPeriods] = useState(false)
@@ -540,10 +498,6 @@ function Trends({ activities, allActivities = activities }) {
           />
         ))}
       </section>
-
-      <PerformanceOverview
-        activities={allActivities}
-      />
     </div>
   )
 }

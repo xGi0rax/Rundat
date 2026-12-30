@@ -461,11 +461,13 @@
 .page-stack {
   display: grid;
   gap: 26px;
+  min-width: 0;
 }
 
 .sports-page {
   display: grid;
   gap: 26px;
+  min-width: 0;
 }
 
 .sport-switcher {
@@ -860,6 +862,33 @@
 
 .latest-route-map .leaflet-control-attribution {
   font-size: 0.58rem;
+}
+
+:root[data-theme="dark"] .latest-route-map {
+  background: #141815;
+}
+
+:root[data-theme="dark"] .latest-route-map .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.94) saturate(0.75);
+}
+
+:root[data-theme="dark"] .latest-route-map .leaflet-control-zoom a {
+  color: var(--ink);
+  background: rgba(24, 28, 25, 0.92);
+  border-color: var(--line);
+}
+
+:root[data-theme="dark"] .latest-route-map .leaflet-control-zoom a:hover {
+  background: var(--surface-soft);
+}
+
+:root[data-theme="dark"] .latest-route-map .leaflet-control-attribution {
+  color: var(--muted);
+  background: rgba(12, 15, 13, 0.78);
+}
+
+:root[data-theme="dark"] .latest-route-map .leaflet-control-attribution a {
+  color: var(--accent-dark);
 }
 
 .latest-route-state {
@@ -1927,12 +1956,12 @@ body:has(.info-modal-backdrop, .metric-modal-backdrop) {
 }
 
 .effort-map-legend i.historical {
-  background: #8fa194;
+  background: var(--series-dot);
 }
 
 .effort-map-legend i.latest {
   border-radius: 2px;
-  background: #345f9d;
+  background: var(--series-latest);
   transform: rotate(45deg);
 }
 
@@ -1955,7 +1984,7 @@ body:has(.info-modal-backdrop, .metric-modal-backdrop) {
   width: 14px;
   height: 2px;
   border-radius: 999px;
-  background: #ef5b24;
+  background: var(--series-orange);
 }
 
 .effort-map-legend i.deviation-better {
@@ -1963,7 +1992,7 @@ body:has(.info-modal-backdrop, .metric-modal-backdrop) {
 }
 
 .effort-map-legend i.deviation-slower {
-  background: #d97706;
+  background: var(--series-caution);
 }
 
 .effort-map-legend i.deviation-avg {
@@ -1988,7 +2017,7 @@ body:has(.info-modal-backdrop, .metric-modal-backdrop) {
   width: 15px;
   height: 15px;
   margin: 0;
-  accent-color: #ef5b24;
+  accent-color: var(--series-orange);
   cursor: pointer;
 }
 
@@ -1997,7 +2026,21 @@ body:has(.info-modal-backdrop, .metric-modal-backdrop) {
 }
 
 .effort-delta-slower {
-  color: #d97706;
+  color: var(--series-caution);
+}
+
+/* Numeri tabellari su metriche, tabelle, tooltip e intervalli */
+.latest-run-summary strong,
+.comparison-values strong,
+.comparison-status,
+.insight-value,
+.general-summary-grid strong,
+.period-picker-dates strong,
+.splits-tooltip-metrics dd,
+.strava-splits-row,
+.strava-splits-summary,
+.activity-detail-grid strong {
+  font-variant-numeric: tabular-nums;
 }
 
 .cycling-effort-legend i.cycling-historical {
@@ -2815,12 +2858,25 @@ button.calendar-day:focus-visible {
 
 .trends-heading {
   align-items: center;
+  flex-wrap: wrap;
+  gap: 20px 32px;
+}
+
+.trends-heading > div {
+  min-width: 0;
 }
 
 .trend-controls {
   display: grid;
   justify-items: end;
   gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.trend-controls .monday-alignment-control {
+  max-width: 100%;
+  text-align: right;
 }
 
 .trend-granularity-group {
@@ -2859,6 +2915,7 @@ button.calendar-day:focus-visible {
 }
 
 .trend-card {
+  min-width: 0;
   overflow: hidden;
 }
 
@@ -3716,6 +3773,27 @@ tbody tr:hover {
 
 @keyframes spin {
   to { transform: rotate(360deg); }
+}
+
+@media (max-width: 1180px) {
+  .trends-heading {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 18px;
+  }
+
+  .trend-controls {
+    width: 100%;
+    justify-items: start;
+  }
+
+  .trend-controls .monday-alignment-control {
+    text-align: left;
+  }
+
+  .trend-granularity-group {
+    justify-items: start;
+  }
 }
 
 @media (max-width: 900px) {

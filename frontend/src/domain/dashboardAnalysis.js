@@ -6,6 +6,12 @@ export function distanceKm(activity) {
   return Number.isFinite(metres) ? metres / 1000 : null
 }
 
+// Restituisce la distanza in km come numero non negativo (fallback 0).
+export function activityDistanceKm(activity) {
+  const value = distanceKm(activity)
+  return Number.isFinite(value) && value > 0 ? value : 0
+}
+
 // Gestisce pace minutes.
 export function paceMinutes(activity) {
   const pace = Number(activity?.paceDecimal)

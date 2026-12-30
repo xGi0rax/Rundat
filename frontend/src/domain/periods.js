@@ -1,3 +1,5 @@
+import { beginningOfMonth, beginningOfWeek, beginningOfYear } from '../utils/dateUtils.js'
+
 export const PERIOD_UNITS = [
   { value: 'week', singular: 'Settimana', plural: 'Settimane' },
   { value: 'month', singular: 'Mese', plural: 'Mesi' },
@@ -73,4 +75,41 @@ export function periodLabel(period) {
   const definition = PERIOD_UNITS.find((option) => option.value === period.unit)
     ?? PERIOD_UNITS[0]
   return `${period.amount} ${period.amount === 1 ? definition.singular.toLowerCase() : definition.plural.toLowerCase()}`
+}
+
+// Restituisce l'intervallo di calendario allineato a inizio settimana, mese o anno.
+export function alignedPeriodRange(period, referenceDate, offset = 0) {
+  const anchor = period.unit === 'week'
+    ? beginningOfWeek(referenceDate)
+    : period.unit === 'month'
+      ? beginningOfMonth(referenceDate)
+      : beginningOfYear(referenceDate)
+
+  const unitPeriod = { amount: 1, unit: period.unit }
+  const blockStart = shiftPeriod(
+    anchor,
+    unitPeriod,
+    -((period.amount - 1) + (period.amount * offset)),
+  )
+  const nextBlockStart = shiftPeriod(blockStart, unitPeriod, period.amount)
+  return {
+    start: blockStart,
+    end: offset === 0 ? new Date(referenceDate) : new Date(nextBlockStart.getTime() - 1),
+  }
+}
+
+// Restituisce la sola data di inizio del periodo allineato.
+export function alignedPeriodStart(period, referenceDate) {
+  return alignedPeriodRange(period, referenceDate, 0).start
+}
+
+// Etichetta per la checkbox di allineamento periodo, opzionalmente adattata al raggruppamento.
+export function periodAlignmentLabel(unit, granularity) {
+  if (unit === 'week') return 'Fai partire la settimana da lunedì'
+  if (granularity === 'week') {
+    if (unit === 'month') return "Fai partire dal lunedì della settimana con l'inizio del mese"
+    if (unit === 'year') return "Fai partire dal lunedì della settimana con l'inizio dell'anno"
+  }
+  if (unit === 'month') return 'Fai partire a inizio mese'
+  return 'Fai partire a inizio anno'
 }
