@@ -454,7 +454,7 @@ function TrendChart({ metric: baseMetric, data, granularity }) {
 
 // Gestisce trends.
 function Trends({ activities, allActivities = activities }) {
-  const [period, setPeriod] = useState({ amount: 12, unit: 'month' })
+  const [period, setPeriod] = useState({ amount: 8, unit: 'month' })
   const [granularity, setGranularity] = useState('week')
   const [excludeEmptyPeriods, setExcludeEmptyPeriods] = useState(false)
   const [alignPeriod, setAlignPeriod] = useState(false)
@@ -499,22 +499,25 @@ function Trends({ activities, allActivities = activities }) {
             />
             {periodAlignmentLabel(period.unit, granularity)}
           </label>
-          <div
-            className="period-control trend-period-control"
-            role="group"
-            aria-label="Raggruppamento dei trend"
-          >
-            {trendGranularities.map((option) => (
-              <button
-                type="button"
-                key={option.value}
-                className={granularity === option.value ? 'active' : ''}
-                aria-pressed={granularity === option.value}
-                onClick={() => setGranularity(option.value)}
-              >
-                {option.label}
-              </button>
-            ))}
+          <div className="trend-granularity-group">
+            <span className="trend-granularity-label">Raggruppa per</span>
+            <div
+              className="period-control trend-period-control"
+              role="group"
+              aria-label="Raggruppamento dei trend"
+            >
+              {trendGranularities.map((option) => (
+                <button
+                  type="button"
+                  key={option.value}
+                  className={granularity === option.value ? 'active' : ''}
+                  aria-pressed={granularity === option.value}
+                  onClick={() => setGranularity(option.value)}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
           </div>
           <label className="trend-anomaly-toggle">
             <span>Escludi anomalie</span>

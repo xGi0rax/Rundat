@@ -3,6 +3,7 @@ import test from 'node:test'
 
 import {
   analyzeDashboard,
+  buildExpectedDeviationSeries,
   comparisonStatus,
   computePaceHrTrend,
   computeParetoFrontier,
@@ -140,4 +141,20 @@ test('computeParetoFrontier keeps only non-dominated runs ordered by HR', () => 
   ]
   const frontier = computeParetoFrontier(points)
   assert.deepEqual(frontier.map((p) => p.id), ['a', 'd', 'f'])
+})
+
+test('buildExpectedDeviationSeries sorts chronologically and tracks residuals and moving average', () => {
+  const points = [
+    { id: 'dec', date: '2026-12-01T08:00:00', heartRate: 150, pace: 5.5 },
+    { id: 'jan', date: '2026-01-01T08:00:00', heartRate: 150, pace: 6.0 },
+    { id: 'jun', date: '2026-06-01T08:00:00', heartRate: 155, pace: 5.6 },
+    { id: 'apr', date: '2026-04-01T08:00:00', heartRate: 145, pace: 5.9 },
+  ]
+  const { trend, series } = buildExpectedDeviationSeries(points, 2)
+  assert.ok(trend)
+  assert.deepEqual(series.map((item) => item.id), ['jan', 'apr', 'jun', 'dec'])
+  assert.ok(series[0].deltaSeconds > 0) // slower than expected (jan)
+  assert.ok(series[3].deltaSeconds < 0) // faster than expected (dec)
+  assert.ok(Number.isFinite(series[3].movingAvgDelta))
+  assert.equal(buildExpectedDeviationSeries([points[0]]).series.length, 0)
 })

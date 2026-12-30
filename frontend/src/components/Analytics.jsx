@@ -188,14 +188,19 @@ function volumeBucketLabel(date, granularity) {
   return String(date.getFullYear())
 }
 
-// Gestisce aggregate volume.
-function aggregateVolume(activities, granularity, period) {
-  const now = new Date()
-  const selectedStart = periodStart(period, now)
+// Calcola l'intervallo effettivo dei bucket del grafico Volume di corsa.
+function volumeDateRange(granularity, period, referenceDate = new Date()) {
+  const selectedStart = periodStart(period, referenceDate)
   let start = startOfDay(selectedStart)
   if (granularity === 'week') start = beginningOfWeek(selectedStart)
   if (granularity === 'month') start = beginningOfMonth(selectedStart)
   if (granularity === 'year') start = beginningOfYear(selectedStart)
+  return { start, end: referenceDate }
+}
+
+// Gestisce aggregate volume.
+function aggregateVolume(activities, granularity, period, range) {
+  const { start, end: now } = range ?? volumeDateRange(granularity, period)
 
   const buckets = []
   const byDate = new Map()
@@ -510,9 +515,9 @@ function MetricModal({ activities, metric, onClose }) {
 function Analytics({ activities }) {
   const [period, setPeriod] = useState({ amount: 1, unit: 'month' })
   const [periodOffset, setPeriodOffset] = useState(0)
-  const [alignToMonday, setAlignToMonday] = useState(false)
+  const [alignToMonday, setAlignToMonday] = useState(true)
   const [volumeGranularity, setVolumeGranularity] = useState('week')
-  const [volumePeriod, setVolumePeriod] = useState({ amount: 1, unit: 'month' })
+  const [volumePeriod, setVolumePeriod] = useState({ amount: 3, unit: 'month' })
   const [selectedVolumeKey, setSelectedVolumeKey] = useState(null)
   const [showWeeklyAverage, setShowWeeklyAverage] = useState(false)
   const [showWeeklyTrend, setShowWeeklyTrend] = useState(false)
@@ -533,9 +538,13 @@ function Analytics({ activities }) {
     [activities, dateRange],
   )
 
+  const volumeRange = useMemo(
+    () => volumeDateRange(volumeGranularity, volumePeriod),
+    [volumeGranularity, volumePeriod],
+  )
   const volumeAnalysis = useMemo(
-    () => addTrend(aggregateVolume(activities, volumeGranularity, volumePeriod)),
-    [activities, volumeGranularity, volumePeriod],
+    () => addTrend(aggregateVolume(activities, volumeGranularity, volumePeriod, volumeRange)),
+    [activities, volumeGranularity, volumePeriod, volumeRange],
   )
   const selectedVolume = volumeAnalysis.data.find((point) => point.date === selectedVolumeKey)
     ?? volumeAnalysis.data.at(-1)
@@ -792,6 +801,8 @@ function Analytics({ activities }) {
               activities={activities}
               idPrefix="analytics-volume-period"
               className="volume-period-picker"
+              dateRange={volumeRange}
+              referenceDate={volumeRange.end}
             />
           </div>
         </div>

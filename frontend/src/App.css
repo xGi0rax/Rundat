@@ -1223,6 +1223,12 @@
   line-height: 1.4;
 }
 
+html:has(.info-modal-backdrop, .metric-modal-backdrop),
+body:has(.info-modal-backdrop, .metric-modal-backdrop) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
 .info-modal-backdrop {
   position: fixed;
   inset: 0;
@@ -1230,6 +1236,7 @@
   display: grid;
   place-items: center;
   padding: 24px;
+  overscroll-behavior: contain;
   background: rgba(19, 27, 21, 0.58);
   backdrop-filter: blur(5px);
 }
@@ -1238,6 +1245,7 @@
   width: min(660px, 100%);
   max-height: calc(100vh - 48px);
   overflow-y: auto;
+  overscroll-behavior: contain;
   border: 1px solid var(--line);
   border-radius: 20px;
   background: var(--surface);
@@ -1950,6 +1958,21 @@
   background: #ef5b24;
 }
 
+.effort-map-legend i.deviation-better {
+  background: var(--accent);
+}
+
+.effort-map-legend i.deviation-slower {
+  background: #d97706;
+}
+
+.effort-map-legend i.deviation-avg {
+  width: 14px;
+  height: 2.5px;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
 .effort-pareto-toggle {
   display: inline-flex;
   align-items: center;
@@ -1997,6 +2020,26 @@
 
 .effort-map-heading {
   align-items: flex-start;
+}
+
+.deviation-trend-panel {
+  position: relative;
+}
+
+.deviation-trend-info-button {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  z-index: 2;
+  margin: 0;
+}
+
+.deviation-trend-panel .effort-map-heading {
+  padding-right: 52px;
+}
+
+.deviation-trend-intro {
+  min-width: 0;
 }
 
 .effort-map-period-picker {
@@ -2778,6 +2821,22 @@ button.calendar-day:focus-visible {
   display: grid;
   justify-items: end;
   gap: 8px;
+}
+
+.trend-granularity-group {
+  display: grid;
+  justify-items: end;
+  gap: 5px;
+  margin-top: 4px;
+}
+
+.trend-granularity-label {
+  padding-inline: 4px;
+  color: var(--muted);
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
 }
 
 .trend-period-control {
@@ -4020,6 +4079,11 @@ tbody tr:hover {
   .trend-controls {
     width: 100%;
     justify-items: stretch;
+  }
+
+  .trend-granularity-group {
+    width: 100%;
+    justify-items: start;
   }
 
   .trend-period-control {

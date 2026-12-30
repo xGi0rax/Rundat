@@ -482,3 +482,41 @@ export function computeParetoFrontier(points) {
 
   return frontier
 }
+
+// Costruisce la serie temporale dello scostamento (s/km) rispetto alla linea passo/FC unica del periodo.
+export function buildExpectedDeviationSeries(points, windowSize = 5) {
+  const valid = points
+    .filter((point) => {
+      const time = new Date(point?.date).getTime()
+      return Number.isFinite(time)
+        && Number.isFinite(point?.heartRate)
+        && Number.isFinite(point?.pace)
+    })
+    .map((point) => ({ ...point, timestamp: new Date(point.date).getTime() }))
+    .sort((first, second) => first.timestamp - second.timestamp)
+
+  const trend = computePaceHrTrend(valid)
+  if (!trend) return { trend: null, series: [] }
+
+  const rawSeries = valid.map((point) => {
+    const expectedPace = trend.intercept + trend.slope * point.heartRate
+    const deltaSeconds = (point.pace - expectedPace) * 60
+    return {
+      ...point,
+      expectedPace,
+      deltaSeconds: Math.round(deltaSeconds),
+      rawDeltaSeconds: deltaSeconds,
+    }
+  })
+
+  const series = rawSeries.map((entry, index) => {
+    const slice = rawSeries.slice(Math.max(0, index - windowSize + 1), index + 1)
+    const movingAvgDelta = slice.reduce((sum, item) => sum + item.rawDeltaSeconds, 0) / slice.length
+    return {
+      ...entry,
+      movingAvgDelta: Number(movingAvgDelta.toFixed(1)),
+    }
+  })
+
+  return { trend, series }
+}
