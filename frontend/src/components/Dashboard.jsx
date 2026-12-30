@@ -1,36 +1,57 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import {
   Bar,
   BarChart,
   CartesianGrid,
   Cell,
+  Line,
+  LineChart,
   ReferenceLine,
   Scatter,
   ScatterChart,
   Tooltip,
   XAxis,
   YAxis,
+  usePlotArea,
+  useXAxisDomain,
+  useXAxisScale,
+  useYAxisScale,
 } from 'recharts'
+import ActivityDetailModal from './ActivityDetailModal.jsx'
 import ChartContainer from './ChartContainer.jsx'
+import HeartRateZonePanel from './HeartRateZonePanel.jsx'
+import LatestActivitySplits from './LatestActivitySplits.jsx'
+import LatestRunPromptPanel from './LatestRunPromptPanel.jsx'
+import LatestActivityRoute from './LatestRunRoute.jsx'
+import PeriodPicker from './PeriodPicker.jsx'
+import RunningVisualAnalysis from './RunningVisualAnalysis.jsx'
 import {
+  formatAnalyzedPeriod,
   formatDate,
   formatDistance,
   formatDuration,
   formatHeartRate,
   formatPaceDecimal,
+  formatRelativeDate,
 } from '../utils/formatters.js'
 import {
   analyzeDashboard,
+  buildExpectedDeviationSeries,
   comparisonStatus,
+  computePaceHrTrend,
+  computeParetoFrontier,
   confidenceFor,
   distanceKm,
   heartRate,
-  HEART_RATE_ZONE_COLORS,
-  heartRateZoneSummary,
   median,
   paceMinutes,
 } from '../domain/dashboardAnalysis.js'
+import {
+  normalizePeriod,
+  periodRange,
+} from '../domain/periods.js'
 
+// Gestisce comparison info dialog.
 function ComparisonInfoDialog({
   title,
   description,
@@ -48,6 +69,7 @@ function ComparisonInfoDialog({
   onClose,
 }) {
   useEffect(() => {
+    // Gestisce close on escape.
     const closeOnEscape = (event) => {
       if (event.key === 'Escape') onClose()
     }
@@ -123,8 +145,10 @@ function ComparisonInfoDialog({
   )
 }
 
+// Gestisce insight info dialog.
 function InsightInfoDialog({ title, value, description, information, onClose }) {
   useEffect(() => {
+    // Gestisce close on escape.
     const closeOnEscape = (event) => {
       if (event.key === 'Escape') onClose()
     }
@@ -176,6 +200,7 @@ function InsightInfoDialog({ title, value, description, information, onClose }) 
   )
 }
 
+// Gestisce comparison chart.
 function ComparisonChart({
   eyebrow,
   title,
@@ -187,6 +212,8 @@ function ComparisonChart({
   axisFormatter,
   lowerIsBetter = true,
   detail,
+  rangeLabel,
+  periodLabel,
   deltaFormatter,
   latestLabel = 'Ultima corsa',
   referenceLabel = 'Mediana storico',
@@ -223,6 +250,16 @@ function ComparisonChart({
           <p className="eyebrow">{eyebrow}</p>
           <h2>{title}</h2>
           <p>{description}</p>
+          {rangeLabel && (
+            <p className="comparison-range">
+              <strong>Range analizzato:</strong> {rangeLabel}
+            </p>
+          )}
+          {periodLabel && (
+            <p className={rangeLabel ? 'comparison-range comparison-period' : 'comparison-range'}>
+              <strong>Periodo analizzato:</strong> {periodLabel}
+            </p>
+          )}
         </div>
         {hasComparison && (
           <span className={`comparison-status ${status.tone}`}>
@@ -264,7 +301,7 @@ function ComparisonChart({
                 layout="vertical"
                 margin={{ top: 4, right: 22, left: 8, bottom: 0 }}
               >
-                <CartesianGrid horizontal={false} stroke="#e3e6e1" />
+                <CartesianGrid horizontal={false} stroke="var(--chart-grid)" />
                 <XAxis
                   type="number"
                   domain={[0, 'auto']}
@@ -321,6 +358,7 @@ function ComparisonChart({
   )
 }
 
+// Gestisce insight card.
 function InsightCard({
   eyebrow,
   title,
@@ -329,6 +367,7 @@ function InsightCard({
   progress,
   progressLabel,
   meta,
+  periodLabel,
   centered = false,
   information,
 }) {
@@ -355,6 +394,11 @@ function InsightCard({
       </div>
       <strong className="insight-value">{value}</strong>
       <p className="insight-description">{description}</p>
+      {periodLabel && (
+        <p className="comparison-range insight-period">
+          <strong>Periodo analizzato:</strong> {periodLabel}
+        </p>
+      )}
       <div
         className={`insight-scale${centered ? ' centered' : ''}`}
         role="img"
@@ -381,13 +425,19 @@ function InsightCard({
   )
 }
 
+// Gestisce latest run summary.
 function LatestRunSummary({ activity }) {
   const pace = paceMinutes(activity)
   return (
-    <section className="latest-run-summary" aria-label="Dati dell’ultima corsa">
+    <section
+      className="latest-run-summary latest-running-summary"
+      aria-label="Dati dell’ultima corsa"
+    >
       <div className="latest-run-identity">
         <span>Ultima attività analizzata</span>
-        <strong>{formatDate(activity.startTimeLocal, 'long')}</strong>
+        <strong>
+          {formatDate(activity.startTimeLocal, 'long')} - {formatRelativeDate(activity.startTimeLocal)}
+        </strong>
       </div>
       <div>
         <span>Distanza</span>
@@ -409,87 +459,910 @@ function LatestRunSummary({ activity }) {
   )
 }
 
-function EffortScatter({ historical, latest }) {
-  const historicalData = historical
-    .map((activity) => ({
+// Gestisce activity scatter point.
+function ActivityScatterPoint({ cx, cy, payload, onSelect, latest = false }) {
+  // Gestisce open details.
+  const openDetails = () => onSelect(payload.activity)
+  return (
+    <g
+      className={`activity-scatter-point${latest ? ' latest' : ''}`}
+      role="button"
+      tabIndex={0}
+      aria-label={`Apri i dettagli di ${payload.name} del ${formatDate(payload.date)}`}
+      onClick={openDetails}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          openDetails()
+        }
+      }}
+    >
+      <circle cx={cx} cy={cy} r={12} fill="transparent" />
+      {latest ? (
+        <rect
+          x={cx - 5}
+          y={cy - 5}
+          width={10}
+          height={10}
+          rx={1}
+          fill="#345f9d"
+          transform={`rotate(45 ${cx} ${cy})`}
+        />
+      ) : (
+        <circle cx={cx} cy={cy} r={5} fill="#8fa194" fillOpacity={0.82} />
+      )}
+    </g>
+  )
+}
+
+// Slider doppio per selezionare un intervallo di distanza (in km).
+function DistanceRangeSlider({
+  minBound,
+  maxBound,
+  value,
+  onChange,
+  onReset,
+  step = 0.5,
+  matchCount,
+}) {
+  const [minValue, maxValue] = value
+  const span = Math.max(step, maxBound - minBound)
+  const leftPercent = ((minValue - minBound) / span) * 100
+  const rightPercent = ((maxValue - minBound) / span) * 100
+  const isFiltered = minValue > minBound || maxValue < maxBound
+  const minOnTop = minValue > minBound + (span * 0.5)
+
+  return (
+    <div className="distance-slider-panel">
+      <div className="distance-slider-values">
+        <strong>
+          {minValue.toLocaleString('it-IT', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km
+          {' – '}
+          {maxValue.toLocaleString('it-IT', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km
+        </strong>
+        <span>
+          {matchCount} {matchCount === 1 ? 'corsa' : 'corse'}
+          {isFiltered && (
+            <button type="button" className="distance-slider-reset" onClick={onReset}>
+              Ripristina
+            </button>
+          )}
+        </span>
+      </div>
+      <div className="distance-slider-control">
+        <div className="distance-slider-track" aria-hidden="true">
+          <div
+            className="distance-slider-fill"
+            style={{
+              left: `${leftPercent}%`,
+              width: `${Math.max(0, rightPercent - leftPercent)}%`,
+            }}
+          />
+        </div>
+        <input
+          type="range"
+          min={minBound}
+          max={maxBound}
+          step={step}
+          value={minValue}
+          aria-label="Distanza minima in chilometri"
+          style={{ zIndex: minOnTop ? 3 : 2 }}
+          onChange={(event) => {
+            const nextMin = Math.min(Number(event.target.value), maxValue)
+            onChange([nextMin, maxValue])
+          }}
+        />
+        <input
+          type="range"
+          min={minBound}
+          max={maxBound}
+          step={step}
+          value={maxValue}
+          aria-label="Distanza massima in chilometri"
+          style={{ zIndex: minOnTop ? 2 : 3 }}
+          onChange={(event) => {
+            const nextMax = Math.max(Number(event.target.value), minValue)
+            onChange([minValue, nextMax])
+          }}
+        />
+      </div>
+      <div className="distance-slider-bounds" aria-hidden="true">
+        <span>{minBound.toLocaleString('it-IT')} km</span>
+        <span>{maxBound.toLocaleString('it-IT')} km</span>
+      </div>
+    </div>
+  )
+}
+
+// Tooltip per il grafico dello scostamento dalle attese nel tempo.
+function DeviationTrendTooltip({ active, payload }) {
+  const point = payload?.[0]?.payload
+  if (!active || !point) return null
+
+  const deltaLabel = point.deltaSeconds === 0
+    ? 'In linea'
+    : point.deltaSeconds > 0
+      ? `+${point.deltaSeconds} s/km`
+      : `${point.deltaSeconds} s/km`
+  const deltaClass = point.deltaSeconds < 0
+    ? 'effort-delta-better'
+    : point.deltaSeconds > 0
+      ? 'effort-delta-slower'
+      : ''
+  const avgLabel = point.movingAvgDelta === 0
+    ? '0 s/km'
+    : point.movingAvgDelta > 0
+      ? `+${point.movingAvgDelta.toLocaleString('it-IT', { maximumFractionDigits: 1 })} s/km`
+      : `${point.movingAvgDelta.toLocaleString('it-IT', { maximumFractionDigits: 1 })} s/km`
+
+  return (
+    <div className="splits-tooltip">
+      <div className="splits-tooltip-header">
+        <strong>{formatDate(point.date)}</strong>
+      </div>
+      <dl className="splits-tooltip-metrics">
+        <div>
+          <dt>Scarto</dt>
+          <dd className={deltaClass}>{deltaLabel}</dd>
+        </div>
+        <div>
+          <dt>Media mobile</dt>
+          <dd>{avgLabel}</dd>
+        </div>
+        <div>
+          <dt>Passo</dt>
+          <dd>{formatPaceDecimal(point.pace)} /km</dd>
+        </div>
+        <div>
+          <dt>FC media</dt>
+          <dd>{Math.round(point.heartRate)} bpm</dd>
+        </div>
+      </dl>
+    </div>
+  )
+}
+
+// Punto cliccabile sul grafico dello scostamento dalle attese.
+function DeviationDot({ cx, cy, payload, onSelect }) {
+  if (!Number.isFinite(cx) || !Number.isFinite(cy) || !payload) return null
+  const isLatest = payload.isLatest
+  const fill = isLatest
+    ? '#345f9d'
+    : payload.deltaSeconds <= 0
+      ? 'var(--accent)'
+      : '#d97706'
+
+  if (isLatest) {
+    return (
+      <g
+        className="activity-scatter-point"
+        role="button"
+        tabIndex={0}
+        aria-label={`Apri dettagli di ${payload.name}`}
+        onClick={() => onSelect(payload.activity)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault()
+            onSelect(payload.activity)
+          }
+        }}
+      >
+        <rect
+          x={cx - 5.5}
+          y={cy - 5.5}
+          width={11}
+          height={11}
+          rx={1.5}
+          fill={fill}
+          stroke="var(--surface)"
+          strokeWidth={1.5}
+          transform={`rotate(45 ${cx} ${cy})`}
+        />
+      </g>
+    )
+  }
+
+  return (
+    <circle
+      className="activity-scatter-point"
+      cx={cx}
+      cy={cy}
+      r={4}
+      fill={fill}
+      fillOpacity={0.82}
+      stroke="var(--surface)"
+      strokeWidth={1}
+      role="button"
+      tabIndex={0}
+      aria-label={`Apri dettagli di ${payload.name}`}
+      onClick={() => onSelect(payload.activity)}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          onSelect(payload.activity)
+        }
+      }}
+    />
+  )
+}
+
+// Modale informativa per il grafico dello scostamento dalle attese.
+function DeviationTrendInfoDialog({ onClose }) {
+  useEffect(() => {
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') onClose()
+    }
+    document.addEventListener('keydown', closeOnEscape)
+    return () => document.removeEventListener('keydown', closeOnEscape)
+  }, [onClose])
+
+  return (
+    <div className="info-modal-backdrop" onMouseDown={onClose}>
+      <section
+        className="info-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="deviation-trend-info-title"
+        onMouseDown={(event) => event.stopPropagation()}
+      >
+        <header className="info-modal-header">
+          <div>
+            <p className="eyebrow">Guida al grafico</p>
+            <h2 id="deviation-trend-info-title">Scostamento dalle attese</h2>
+          </div>
+          <button type="button" className="modal-close" onClick={onClose} aria-label="Chiudi">
+            ×
+          </button>
+        </header>
+        <div className="info-modal-content">
+          <div>
+            <h3>Cosa significa “Scarto”</h3>
+            <p>
+              È la differenza in secondi al chilometro (s/km) tra il passo reale di ogni corsa
+              e il passo atteso dalla tua linea passo/FC calcolata su tutte le corse del periodo
+              selezionato. Un valore negativo (verde, verso l’alto) indica una corsa più veloce
+              dell’atteso a quei battiti; un valore positivo (ambra, verso il basso) indica una
+              corsa più lenta dell’atteso; 0 s/km significa perfettamente in linea.
+            </p>
+          </div>
+          <div>
+            <h3>Cos’è e come si calcola la “Media mobile”</h3>
+            <p>
+              È la media aritmetica semplice degli scarti delle ultime 5 corse in ordine
+              cronologico (la corsa considerata più le 4 precedenti; sulle prime 4 corse del
+              periodo utilizza quelle disponibili fino a quel punto). Serve a smussare le
+              oscillazioni giornaliere (vento, stanchezza, percorso) per mostrare meglio se
+              l’efficienza sta salendo o scendendo.
+            </p>
+          </div>
+          <div>
+            <h3>Relazione con “Eccezionalità · Scostamento dalle attese”</h3>
+            <p>
+              I due valori descrivono la stessa idea ma con calcoli e scale diverse: questo grafico
+              misura lo scarto in <strong>s/km</strong> usando solo <strong>passo e FC</strong> sul
+              periodo scelto nel selettore (includendo anche l’ultima corsa nella retta). La card
+              <em> Eccezionalità</em> misura invece lo scarto in <strong>deviazioni standard (σ)</strong>
+              usando due modelli sulle sole corse precedenti (ultimi 12 mesi se ≥ 5 corse,
+              altrimenti tutto lo storico) che includono <strong>anche la distanza</strong>
+              (FC da passo + distanza e passo da FC + distanza).
+            </p>
+          </div>
+          <div className="info-caveat">
+            <h3>Attenzione ai segni</h3>
+            <p>
+              Qui un numero negativo (es. <strong>−10 s/km</strong>, in alto) è favorevole perché
+              significa meno secondi per chilometro; nella card <em>Eccezionalità</em> è favorevole
+              un numero positivo (es. <strong>+1,00 σ</strong>).
+            </p>
+          </div>
+        </div>
+      </section>
+    </div>
+  )
+}
+
+// Grafico temporale dello scostamento dalle attese (opzione 1: rispetto alla linea unica del periodo).
+function ExpectedPaceDeviationChart({ historical, latest }) {
+  const referenceDate = new Date(latest.startTimeLocal)
+  const pickerActivities = [...historical, latest]
+  const [period, setPeriod] = useState({ amount: 6, unit: 'month' })
+  const [selectedActivity, setSelectedActivity] = useState(null)
+  const [showInfo, setShowInfo] = useState(false)
+
+  const normalizedPeriod = normalizePeriod(period, pickerActivities, referenceDate)
+  const selectedRange = periodRange(normalizedPeriod, 0, referenceDate)
+
+  const { series } = useMemo(() => {
+    const mapPoint = (activity, isLatest) => ({
       heartRate: heartRate(activity),
       pace: paceMinutes(activity),
       date: activity.startTimeLocal,
-      name: activity.activityName || 'Corsa',
-    }))
-    .filter((point) => Number.isFinite(point.heartRate) && Number.isFinite(point.pace))
-  const latestPoint = {
-    heartRate: heartRate(latest),
-    pace: paceMinutes(latest),
-    date: latest.startTimeLocal,
-    name: latest.activityName || 'Ultima corsa',
-  }
-  const hasLatestPoint = Number.isFinite(latestPoint.heartRate) && Number.isFinite(latestPoint.pace)
-  const medianHeartRate = median(historicalData.map((point) => point.heartRate))
-  const medianPace = median(historicalData.map((point) => point.pace))
+      name: activity.activityName || (isLatest ? 'Ultima corsa' : 'Corsa'),
+      activity,
+      isLatest,
+    })
+
+    const inRange = historical
+      .filter((activity) => {
+        const date = new Date(activity.startTimeLocal)
+        return date >= selectedRange.start && date <= selectedRange.end
+      })
+      .map((activity) => mapPoint(activity, false))
+
+    const latestPoint = mapPoint(latest, true)
+    return buildExpectedDeviationSeries([...inRange, latestPoint], 5)
+  }, [historical, latest, selectedRange.end, selectedRange.start])
 
   return (
-    <article className="panel effort-map-panel">
-      <div className="panel-heading">
-        <div>
-          <p className="eyebrow">Quadro generale</p>
-          <h2>Passo e frequenza cardiaca</h2>
-          <p>Più un punto è in alto e a sinistra, più il passo è veloce con meno battiti.</p>
+    <article className="panel effort-map-panel deviation-trend-panel">
+      <button
+        type="button"
+        className="comparison-info-button insight-info-button deviation-trend-info-button"
+        onClick={() => setShowInfo(true)}
+        aria-label="Spiegazione del grafico Scostamento dalle attese"
+        title="Come leggere questo grafico"
+      >
+        i
+      </button>
+      <div className="panel-heading effort-map-heading">
+        <div className="deviation-trend-intro">
+          <p className="eyebrow">Andamento efficienza</p>
+          <h2>Scostamento dalle attese</h2>
+          <p>Scarto rispetto alla tua linea passo/FC del periodo. Verso l’alto = più veloce dell’atteso.</p>
         </div>
-        <span>Storico recente</span>
+        <PeriodPicker
+          value={period}
+          onChange={setPeriod}
+          activities={pickerActivities}
+          idPrefix="deviation-trend-period"
+          className="effort-map-period-picker"
+          dateRange={selectedRange}
+          referenceDate={referenceDate}
+        />
       </div>
-      {hasLatestPoint && historicalData.length ? (
+      {series.length >= 2 ? (
         <>
           <div className="effort-map-legend">
-            <span><i className="historical" /> Corse precedenti</span>
+            <span><i className="deviation-better" /> Più veloce dell’atteso</span>
+            <span><i className="deviation-slower" /> Più lenta dell’atteso</span>
             <span><i className="latest" /> Ultima corsa</span>
+            <span><i className="deviation-avg" /> Media mobile (5 corse)</span>
           </div>
           <div className="effort-map-chart">
             <ChartContainer>
-              <ScatterChart margin={{ top: 14, right: 28, left: 4, bottom: 10 }}>
-                <CartesianGrid stroke="#e1e4df" />
+              <LineChart data={series} margin={{ top: 14, right: 24, left: 4, bottom: 10 }}>
+                <CartesianGrid stroke="var(--chart-grid)" vertical={false} />
                 <XAxis
                   type="number"
-                  dataKey="heartRate"
-                  name="FC media"
-                  unit=" bpm"
-                  domain={['auto', 'auto']}
+                  dataKey="timestamp"
+                  domain={['dataMin', 'dataMax']}
+                  tickFormatter={(value) => formatDate(new Date(value), 'short')}
                   tickLine={false}
                   axisLine={false}
                 />
                 <YAxis
-                  type="number"
-                  dataKey="pace"
-                  name="Passo"
+                  tickFormatter={(value) => (
+                    value === 0 ? '0 s' : value > 0 ? `+${Math.round(value)} s` : `${Math.round(value)} s`
+                  )}
                   domain={['auto', 'auto']}
-                  tickFormatter={(value) => formatPaceDecimal(value)}
                   tickLine={false}
                   axisLine={false}
                   reversed
                   width={54}
                 />
-                <Tooltip
-                  cursor={{ strokeDasharray: '4 4' }}
-                  formatter={(value, name) => [
-                    name === 'Passo' ? `${formatPaceDecimal(value)} /km` : `${Math.round(value)} bpm`,
-                    name,
-                  ]}
-                  labelFormatter={(_value, payload) => {
-                    const point = payload?.[0]?.payload
-                    return point ? `${point.name} · ${formatDate(point.date)}` : ''
-                  }}
+                <Tooltip content={<DeviationTrendTooltip />} />
+                <ReferenceLine y={0} stroke="var(--chart-muted)" strokeDasharray="5 5" />
+                <Line
+                  type="monotone"
+                  dataKey="movingAvgDelta"
+                  stroke="var(--accent)"
+                  strokeWidth={2.5}
+                  dot={false}
+                  activeDot={false}
+                  isAnimationActive={false}
                 />
-                {medianHeartRate != null && (
-                  <ReferenceLine x={medianHeartRate} stroke="#aeb6ae" strokeDasharray="5 5" />
-                )}
-                {medianPace != null && (
-                  <ReferenceLine y={medianPace} stroke="#aeb6ae" strokeDasharray="5 5" />
-                )}
-                <Scatter data={historicalData} fill="#8fa194" fillOpacity={0.72} />
-                <Scatter data={[latestPoint]} fill="#ef5b24" shape="diamond" />
-              </ScatterChart>
+                <Line
+                  type="monotone"
+                  dataKey="deltaSeconds"
+                  stroke="transparent"
+                  isAnimationActive={false}
+                  dot={(props) => (
+                    <DeviationDot {...props} onSelect={setSelectedActivity} />
+                  )}
+                  activeDot={{ r: 6, stroke: 'var(--surface)', strokeWidth: 2, fill: 'var(--accent)' }}
+                />
+              </LineChart>
             </ChartContainer>
           </div>
+        </>
+      ) : (
+        <div className="comparison-empty">
+          <strong>Grafico non disponibile</strong>
+          <p>Servono almeno 2 corse con passo e frequenza cardiaca validi nel periodo selezionato.</p>
+        </div>
+      )}
+      {selectedActivity && (
+        <ActivityDetailModal
+          activity={selectedActivity}
+          onClose={() => setSelectedActivity(null)}
+          fallbackTitle="Corsa"
+        />
+      )}
+      {showInfo && (
+        <DeviationTrendInfoDialog onClose={() => setShowInfo(false)} />
+      )}
+    </article>
+  )
+}
+
+// Overlay SVG dentro ScatterChart: linea di tendenza, fascia ±1 DS, scarto verticale ultima corsa e fronte di Pareto.
+function EffortScatterOverlays({
+  trend,
+  paretoPoints,
+  showPareto,
+  latestPoint,
+  showLatest,
+}) {
+  const clipId = useId()
+  const plotArea = usePlotArea()
+  const xScale = useXAxisScale()
+  const yScale = useYAxisScale()
+  const xDomain = useXAxisDomain()
+
+  if (!plotArea || !xScale || !yScale) return null
+
+  const xStart = Array.isArray(xDomain) && Number.isFinite(xDomain[0])
+    ? xDomain[0]
+    : trend?.minHr
+  const xEnd = Array.isArray(xDomain) && Number.isFinite(xDomain[1])
+    ? xDomain[1]
+    : trend?.maxHr
+
+  let trendElements = null
+  if (trend && Number.isFinite(xStart) && Number.isFinite(xEnd) && xEnd > xStart) {
+    const predict = (hr) => trend.intercept + trend.slope * hr
+    const x1 = xScale(xStart)
+    const x2 = xScale(xEnd)
+    const y1 = yScale(predict(xStart))
+    const y2 = yScale(predict(xEnd))
+    if ([x1, x2, y1, y2].every(Number.isFinite)) {
+      let bandPoints = null
+      if (Number.isFinite(trend.residualStdDev) && trend.residualStdDev > 0) {
+        const y1Top = yScale(predict(xStart) - trend.residualStdDev)
+        const y2Top = yScale(predict(xEnd) - trend.residualStdDev)
+        const y2Bottom = yScale(predict(xEnd) + trend.residualStdDev)
+        const y1Bottom = yScale(predict(xStart) + trend.residualStdDev)
+        if ([y1Top, y2Top, y2Bottom, y1Bottom].every(Number.isFinite)) {
+          bandPoints = `${x1},${y1Top} ${x2},${y2Top} ${x2},${y2Bottom} ${x1},${y1Bottom}`
+        }
+      }
+      trendElements = (
+        <g clipPath={`url(#${clipId})`}>
+          {bandPoints && (
+            <polygon
+              points={bandPoints}
+              fill="var(--accent)"
+              fillOpacity={0.11}
+            />
+          )}
+          <line
+            x1={x1}
+            y1={y1}
+            x2={x2}
+            y2={y2}
+            stroke="var(--accent)"
+            strokeWidth={2}
+            strokeOpacity={0.85}
+            strokeDasharray="6 4"
+          />
+        </g>
+      )
+    }
+  }
+
+  let paretoElements = null
+  if (showPareto && paretoPoints.length > 0) {
+    const coords = paretoPoints
+      .map((point) => ({ x: xScale(point.heartRate), y: yScale(point.pace) }))
+      .filter((coord) => Number.isFinite(coord.x) && Number.isFinite(coord.y))
+    if (coords.length > 0) {
+      paretoElements = (
+        <g clipPath={`url(#${clipId})`}>
+          {coords.length >= 2 && (
+            <polyline
+              points={coords.map((coord) => `${coord.x},${coord.y}`).join(' ')}
+              fill="none"
+              stroke="#ef5b24"
+              strokeWidth={2}
+              strokeOpacity={0.9}
+              strokeLinejoin="round"
+              strokeLinecap="round"
+            />
+          )}
+          {coords.map((coord, index) => (
+            <circle
+              key={`${coord.x}-${coord.y}-${index}`}
+              cx={coord.x}
+              cy={coord.y}
+              r={8.5}
+              fill="none"
+              stroke="#ef5b24"
+              strokeWidth={1.75}
+              strokeOpacity={0.9}
+            />
+          ))}
+        </g>
+      )
+    }
+  }
+
+  let latestConnector = null
+  if (
+    showLatest
+    && latestPoint
+    && trend
+    && Number.isFinite(latestPoint.heartRate)
+    && Number.isFinite(latestPoint.pace)
+  ) {
+    const expectedPace = trend.intercept + trend.slope * latestPoint.heartRate
+    const latestX = xScale(latestPoint.heartRate)
+    const latestY = yScale(latestPoint.pace)
+    const expectedY = yScale(expectedPace)
+    if (
+      [latestX, latestY, expectedY].every(Number.isFinite)
+      && Math.abs(latestY - expectedY) >= 2
+    ) {
+      const connectorColor = latestPoint.pace <= expectedPace ? 'var(--accent)' : '#d97706'
+      latestConnector = (
+        <g clipPath={`url(#${clipId})`}>
+          <line
+            x1={latestX}
+            y1={latestY}
+            x2={latestX}
+            y2={expectedY}
+            stroke={connectorColor}
+            strokeWidth={1.75}
+            strokeDasharray="3 3"
+            strokeOpacity={0.95}
+          />
+          <circle
+            cx={latestX}
+            cy={expectedY}
+            r={3}
+            fill={connectorColor}
+            fillOpacity={0.9}
+          />
+        </g>
+      )
+    }
+  }
+
+  return (
+    <g pointerEvents="none">
+      <defs>
+        <clipPath id={clipId}>
+          <rect
+            x={plotArea.x}
+            y={plotArea.y}
+            width={plotArea.width}
+            height={plotArea.height}
+          />
+        </clipPath>
+      </defs>
+      {trendElements}
+      {latestConnector}
+      {paretoElements}
+    </g>
+  )
+}
+
+// Tooltip personalizzato leggibile in light e dark mode per gli scatter di sforzo.
+function EffortScatterTooltip({
+  active,
+  payload,
+  includeDistance = false,
+  trend = null,
+}) {
+  const point = payload?.[0]?.payload
+  if (!active || !point) return null
+
+  let deltaLabel = null
+  let deltaClass = ''
+  if (trend && Number.isFinite(point.heartRate) && Number.isFinite(point.pace)) {
+    const expectedPace = trend.intercept + trend.slope * point.heartRate
+    const deltaSeconds = Math.round((point.pace - expectedPace) * 60)
+    if (deltaSeconds === 0) {
+      deltaLabel = 'In linea'
+    } else if (deltaSeconds < 0) {
+      deltaLabel = `${deltaSeconds} s/km`
+      deltaClass = 'effort-delta-better'
+    } else {
+      deltaLabel = `+${deltaSeconds} s/km`
+      deltaClass = 'effort-delta-slower'
+    }
+  }
+
+  return (
+    <div className="splits-tooltip">
+      <div className="splits-tooltip-header">
+        <strong>{formatDate(point.date)}</strong>
+      </div>
+      <dl className="splits-tooltip-metrics">
+        {includeDistance && Number.isFinite(point.distance) && (
+          <div>
+            <dt>Distanza</dt>
+            <dd>{formatDistance(point.distance)}</dd>
+          </div>
+        )}
+        <div>
+          <dt>FC media</dt>
+          <dd>{Number.isFinite(point.heartRate) ? `${Math.round(point.heartRate)} bpm` : '—'}</dd>
+        </div>
+        <div>
+          <dt>Passo</dt>
+          <dd>{Number.isFinite(point.pace) ? `${formatPaceDecimal(point.pace)} /km` : '—'}</dd>
+        </div>
+        {deltaLabel && (
+          <div>
+            <dt>Vs linea</dt>
+            <dd className={deltaClass}>{deltaLabel}</dd>
+          </div>
+        )}
+      </dl>
+    </div>
+  )
+}
+
+// Scatter condiviso per passo e frequenza cardiaca.
+function EffortScatterPlot({
+  historicalData,
+  latestPoint,
+  showLatest,
+  showPareto = false,
+  onSelect,
+  includeDistanceInTooltip = false,
+}) {
+  const medianHeartRate = median(historicalData.map((point) => point.heartRate))
+  const medianPace = median(historicalData.map((point) => point.pace))
+  const trend = useMemo(() => computePaceHrTrend(historicalData), [historicalData])
+  const paretoPoints = useMemo(() => {
+    if (!showPareto) return []
+    const allPoints = showLatest && latestPoint ? [...historicalData, latestPoint] : historicalData
+    return computeParetoFrontier(allPoints)
+  }, [historicalData, latestPoint, showLatest, showPareto])
+
+  return (
+    <div className="effort-map-chart">
+      <ChartContainer>
+        <ScatterChart margin={{ top: 14, right: 28, left: 4, bottom: 10 }}>
+          <CartesianGrid stroke="var(--chart-grid)" />
+          <EffortScatterOverlays
+            trend={trend}
+            paretoPoints={paretoPoints}
+            showPareto={showPareto}
+            latestPoint={latestPoint}
+            showLatest={showLatest}
+          />
+          <XAxis
+            type="number"
+            dataKey="heartRate"
+            name="FC media"
+            tickFormatter={(value) => `${Math.round(value)} bpm`}
+            domain={['auto', 'auto']}
+            tickLine={false}
+            axisLine={false}
+          />
+          <YAxis
+            type="number"
+            dataKey="pace"
+            name="Passo"
+            domain={['auto', 'auto']}
+            tickFormatter={(value) => formatPaceDecimal(value)}
+            tickLine={false}
+            axisLine={false}
+            reversed
+            width={54}
+          />
+          <Tooltip
+            cursor={{ strokeDasharray: '4 4' }}
+            content={(
+              <EffortScatterTooltip
+                includeDistance={includeDistanceInTooltip}
+                trend={trend}
+              />
+            )}
+          />
+          {medianHeartRate != null && (
+            <ReferenceLine x={medianHeartRate} stroke="var(--chart-muted)" strokeDasharray="5 5" />
+          )}
+          {medianPace != null && (
+            <ReferenceLine y={medianPace} stroke="var(--chart-muted)" strokeDasharray="5 5" />
+          )}
+          <Scatter
+            data={historicalData}
+            shape={(props) => (
+              <ActivityScatterPoint {...props} onSelect={onSelect} />
+            )}
+          />
+          {showLatest && latestPoint && (
+            <Scatter
+              data={[latestPoint]}
+              shape={(props) => (
+                <ActivityScatterPoint
+                  {...props}
+                  latest
+                  onSelect={onSelect}
+                />
+              )}
+            />
+          )}
+        </ScatterChart>
+      </ChartContainer>
+    </div>
+  )
+}
+
+// Modale informativa per il grafico Passo e frequenza cardiaca.
+function EffortScatterInfoDialog({ onClose }) {
+  useEffect(() => {
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') onClose()
+    }
+    document.addEventListener('keydown', closeOnEscape)
+    return () => document.removeEventListener('keydown', closeOnEscape)
+  }, [onClose])
+
+  return (
+    <div className="info-modal-backdrop" onMouseDown={onClose}>
+      <section
+        className="info-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="effort-scatter-info-title"
+        onMouseDown={(event) => event.stopPropagation()}
+      >
+        <header className="info-modal-header">
+          <div>
+            <p className="eyebrow">Guida al grafico</p>
+            <h2 id="effort-scatter-info-title">Passo e frequenza cardiaca</h2>
+          </div>
+          <button type="button" className="modal-close" onClick={onClose} aria-label="Chiudi">
+            ×
+          </button>
+        </header>
+        <div className="info-modal-content">
+          <div>
+            <h3>Linea di tendenza</h3>
+            <p>
+              È la retta di <strong>regressione lineare (minimi quadrati)</strong> calcolata sulle
+              corse precedenti del periodo selezionato: per ogni valore di FC media stima il passo
+              medio atteso (<code>passo atteso = intercetta + pendenza × FC media</code>). I punti
+              sopra la linea sono più veloci dell’atteso a quei battiti, quelli sotto sono più
+              lenti. Il trattino verticale mostra lo scarto esatto dell’ultima corsa dalla retta.
+            </p>
+          </div>
+          <div>
+            <h3>Fascia tipica</h3>
+            <p>
+              Rappresenta la variabilità normale intorno alla linea di tendenza: si estende da
+              <strong> −1 a +1 deviazione standard dei residui</strong>{' '}
+              (<code>√[Σ(passo − passo atteso)² ÷ (n − 2)]</code>) e viene mostrata quando ci sono
+              almeno 3 corse precedenti. Le corse fuori dalla fascia in alto sono particolarmente
+              efficienti per quei battiti; quelle sotto la fascia sono state più faticose del solito.
+            </p>
+          </div>
+          <div>
+            <h3>Fronte di Pareto</h3>
+            <p>
+              Attivando la checkbox vengono collegate e cerchiate solo le corse{' '}
+              <strong>non dominate</strong> tra quelle visibili nel grafico (inclusa l’ultima
+              corsa): una corsa appartiene al fronte se nessuna altra corsa ha contemporaneamente
+              una FC media più bassa o uguale e un passo più veloce. Si calcola ordinando i punti
+              per FC crescente (e passo crescente a parità di FC) e mantenendo solo quelli che
+              migliorano il miglior passo incontrato fino a quel punto.
+            </p>
+          </div>
+          <div className="info-caveat">
+            <h3>Da tenere presente</h3>
+            <p>
+              Le due linee grigie tratteggiate sono le mediane di passo e FC del periodo. La retta
+              e la fascia non considerano distanza, dislivello, clima o fatica accumulata: con
+              pochi punti o allenamenti molto eterogenei la linea può risentire dei valori estremi.
+            </p>
+          </div>
+        </div>
+      </section>
+    </div>
+  )
+}
+
+// Gestisce effort scatter.
+function EffortScatter({ historical, latest }) {
+  const referenceDate = new Date(latest.startTimeLocal)
+  const pickerActivities = [...historical, latest]
+  const [period, setPeriod] = useState({ amount: 6, unit: 'month' })
+  const [showPareto, setShowPareto] = useState(false)
+  const [showInfo, setShowInfo] = useState(false)
+  const [selectedActivity, setSelectedActivity] = useState(null)
+  const normalizedPeriod = normalizePeriod(period, pickerActivities, referenceDate)
+  const selectedRange = periodRange(normalizedPeriod, 0, referenceDate)
+  const selectedHistory = historical.filter((activity) => {
+    const date = new Date(activity.startTimeLocal)
+    return date >= selectedRange.start && date <= selectedRange.end
+  })
+  const historicalData = selectedHistory
+    .map((activity) => ({
+      heartRate: heartRate(activity),
+      pace: paceMinutes(activity),
+      distance: distanceKm(activity),
+      date: activity.startTimeLocal,
+      name: activity.activityName || 'Corsa',
+      activity,
+    }))
+    .filter((point) => Number.isFinite(point.heartRate) && Number.isFinite(point.pace))
+  const latestPoint = {
+    heartRate: heartRate(latest),
+    pace: paceMinutes(latest),
+    distance: distanceKm(latest),
+    date: latest.startTimeLocal,
+    name: latest.activityName || 'Ultima corsa',
+    activity: latest,
+  }
+  const hasLatestPoint = Number.isFinite(latestPoint.heartRate) && Number.isFinite(latestPoint.pace)
+
+  return (
+    <article className="panel effort-map-panel deviation-trend-panel">
+      <button
+        type="button"
+        className="comparison-info-button insight-info-button deviation-trend-info-button"
+        onClick={() => setShowInfo(true)}
+        aria-label="Spiegazione del grafico Passo e frequenza cardiaca"
+        title="Come leggere questo grafico"
+      >
+        i
+      </button>
+      <div className="panel-heading effort-map-heading">
+        <div className="deviation-trend-intro">
+          <p className="eyebrow">Quadro generale</p>
+          <h2>Passo e frequenza cardiaca</h2>
+          <p>Più un punto è in alto e a sinistra, più il passo è veloce con meno battiti.</p>
+        </div>
+        <PeriodPicker
+          value={period}
+          onChange={setPeriod}
+          activities={pickerActivities}
+          idPrefix="effort-map-period"
+          className="effort-map-period-picker"
+          dateRange={selectedRange}
+          referenceDate={referenceDate}
+        />
+      </div>
+      {hasLatestPoint && historicalData.length ? (
+        <>
+          <div className="effort-map-toolbar">
+            <div className="effort-map-legend">
+              <span><i className="historical" /> Corse precedenti</span>
+              <span><i className="latest" /> Ultima corsa</span>
+              <span><i className="trend-line" /> Linea di tendenza</span>
+              <span><i className="trend-band" /> Fascia tipica</span>
+              {showPareto && <span><i className="pareto" /> Fronte di Pareto</span>}
+            </div>
+            <label className="effort-pareto-toggle">
+              <input
+                type="checkbox"
+                checked={showPareto}
+                onChange={(event) => setShowPareto(event.target.checked)}
+              />
+              <span>Fronte di Pareto</span>
+            </label>
+          </div>
+          <EffortScatterPlot
+            historicalData={historicalData}
+            latestPoint={latestPoint}
+            showLatest
+            showPareto={showPareto}
+            onSelect={setSelectedActivity}
+          />
         </>
       ) : (
         <div className="comparison-empty">
@@ -497,170 +1370,197 @@ function EffortScatter({ historical, latest }) {
           <p>Servono passo e frequenza cardiaca sia nell’ultima corsa sia nello storico.</p>
         </div>
       )}
+      {selectedActivity && (
+        <ActivityDetailModal
+          activity={selectedActivity}
+          onClose={() => setSelectedActivity(null)}
+          fallbackTitle="Corsa"
+        />
+      )}
+      {showInfo && (
+        <EffortScatterInfoDialog onClose={() => setShowInfo(false)} />
+      )}
     </article>
   )
 }
 
-function HeartRateZoneAnalysis({ latest, historical }) {
-  const latestSummary = heartRateZoneSummary(latest)
-  const chartData = [...historical, latest]
-    .map((activity) => {
-      const summary = heartRateZoneSummary(activity)
-      if (!summary) return null
-      return {
-        date: formatDate(activity.startTimeLocal, 'short'),
-        timestamp: new Date(activity.startTimeLocal).getTime(),
-        latest: activity.activityId === latest.activityId,
-        ...Object.fromEntries(
-          summary.zones.map((zone) => [`z${zone.zone}`, zone.seconds / 60]),
-        ),
-      }
-    })
-    .filter(Boolean)
-    .sort((first, second) => first.timestamp - second.timestamp)
-    .slice(-8)
+// Scatter filtrato per intervallo di distanza tramite slider a doppio cursore.
+function DistanceEffortScatter({ historical, latest }) {
+  const [sliderOpen, setSliderOpen] = useState(false)
+  const [showPareto, setShowPareto] = useState(false)
+  const [selectedActivity, setSelectedActivity] = useState(null)
 
-  const historicalSummaries = historical.map(heartRateZoneSummary).filter(Boolean)
-  const easyReference = median(historicalSummaries.map((summary) => summary.easyShare))
-  const easyDifference = latestSummary && easyReference != null
-    ? latestSummary.easyShare - easyReference
-    : null
+  const allPoints = useMemo(() => {
+    const mapPoint = (activity, fallbackName) => ({
+      heartRate: heartRate(activity),
+      pace: paceMinutes(activity),
+      distance: distanceKm(activity),
+      date: activity.startTimeLocal,
+      name: activity.activityName || fallbackName,
+      activity,
+    })
+    return {
+      historical: historical
+        .map((activity) => mapPoint(activity, 'Corsa'))
+        .filter((point) => (
+          Number.isFinite(point.heartRate)
+          && Number.isFinite(point.pace)
+          && Number.isFinite(point.distance)
+        )),
+      latest: mapPoint(latest, 'Ultima corsa'),
+    }
+  }, [historical, latest])
+
+  const bounds = useMemo(() => {
+    const distances = [
+      ...allPoints.historical.map((point) => point.distance),
+      ...(Number.isFinite(allPoints.latest.distance) ? [allPoints.latest.distance] : []),
+    ]
+    if (!distances.length) return [0, 10]
+    const min = Math.max(0, Math.floor(Math.min(...distances)))
+    const max = Math.ceil(Math.max(...distances))
+    return max > min ? [min, max] : [min, min + 1]
+  }, [allPoints])
+
+  const defaultRange = useMemo(() => {
+    const latestDistance = allPoints.latest.distance
+    if (!Number.isFinite(latestDistance) || latestDistance <= 0) return bounds
+    const roundToHalf = (value) => Math.round(value * 2) / 2
+    const low = Math.max(bounds[0], Math.min(bounds[1], roundToHalf(latestDistance * 0.85)))
+    const high = Math.max(low, Math.min(bounds[1], roundToHalf(latestDistance * 1.15)))
+    return [low, high]
+  }, [allPoints.latest.distance, bounds])
+
+  const [customRange, setCustomRange] = useState(null)
+  const range = customRange ?? defaultRange
+  const clampedRange = [
+    Math.max(bounds[0], Math.min(bounds[1], range[0])),
+    Math.max(bounds[0], Math.min(bounds[1], range[1])),
+  ]
+  const activeRange = clampedRange[0] <= clampedRange[1] ? clampedRange : defaultRange
+
+  const filteredHistorical = allPoints.historical.filter(
+    (point) => point.distance >= activeRange[0] && point.distance <= activeRange[1],
+  )
+  const latestValid = Number.isFinite(allPoints.latest.heartRate)
+    && Number.isFinite(allPoints.latest.pace)
+    && Number.isFinite(allPoints.latest.distance)
+  const latestInRange = latestValid
+    && allPoints.latest.distance >= activeRange[0]
+    && allPoints.latest.distance <= activeRange[1]
+  const totalInRange = filteredHistorical.length + (latestInRange ? 1 : 0)
+  const hasChartData = filteredHistorical.length > 0 || latestInRange
+
+  const rangeText = `${activeRange[0].toLocaleString('it-IT', {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  })} – ${activeRange[1].toLocaleString('it-IT', {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  })} km`
 
   return (
-    <section className="panel hr-zone-panel" aria-labelledby="hr-zone-title">
-      <div className="panel-heading hr-zone-heading">
+    <article className="panel effort-map-panel">
+      <div className="panel-heading effort-map-heading">
         <div>
-          <p className="eyebrow">Distribuzione dello sforzo</p>
-          <h2 id="hr-zone-title">Zone cardiache</h2>
-          <p>
-            Tempo trascorso in ciascuna zona nell’ultima corsa e confronto con le attività
-            recenti dotate di dati Garmin.
-          </p>
+          <p className="eyebrow">Filtro per distanza</p>
+          <h2>Passo e frequenza cardiaca per distanza</h2>
+          <p>Confronta le corse entro la fascia chilometrica selezionata.</p>
         </div>
-        {latestSummary && (
-          <span>
-            Prevalenza Z{latestSummary.dominant.zone} ·{' '}
-            {latestSummary.dominant.percentage.toLocaleString('it-IT', {
-              maximumFractionDigits: 0,
-            })}%
+        <button
+          type="button"
+          className={`distance-filter-trigger${sliderOpen ? ' open' : ''}`}
+          aria-expanded={sliderOpen}
+          onClick={() => setSliderOpen((open) => !open)}
+        >
+          <span>Distanza</span>
+          <strong>{rangeText}</strong>
+          <span className="distance-filter-chevron" aria-hidden="true">
+            {sliderOpen ? '▲' : '▼'}
           </span>
-        )}
+        </button>
       </div>
 
-      {latestSummary ? (
+      {sliderOpen && (
+        <DistanceRangeSlider
+          minBound={bounds[0]}
+          maxBound={bounds[1]}
+          value={activeRange}
+          onChange={setCustomRange}
+          onReset={() => setCustomRange(bounds)}
+          matchCount={totalInRange}
+        />
+      )}
+
+      {hasChartData ? (
         <>
-          <div className="zone-insights">
-            <div>
-              <span>Tempo rilevato</span>
-              <strong>{formatDuration(latestSummary.totalSeconds)}</strong>
+          <div className="effort-map-toolbar">
+            <div className="effort-map-legend">
+              <span><i className="historical" /> Corse precedenti ({filteredHistorical.length})</span>
+              <span>
+                <i className="latest" />
+                {latestInRange ? 'Ultima corsa' : 'Ultima corsa fuori intervallo'}
+              </span>
+              <span><i className="trend-line" /> Linea di tendenza</span>
+              <span><i className="trend-band" /> Fascia tipica</span>
+              {showPareto && <span><i className="pareto" /> Fronte di Pareto</span>}
             </div>
-            <div>
-              <span>Intensità facile · Z1–Z2</span>
-              <strong>
-                {latestSummary.easyShare.toLocaleString('it-IT', { maximumFractionDigits: 1 })}%
-              </strong>
-              <small>
-                {easyDifference == null
-                  ? 'Storico non ancora disponibile'
-                  : `${Math.abs(easyDifference).toLocaleString('it-IT', {
-                    maximumFractionDigits: 1,
-                  })} punti ${easyDifference >= 0 ? 'sopra' : 'sotto'} la mediana`}
-              </small>
-            </div>
-            <div>
-              <span>Alta intensità · Z4–Z5</span>
-              <strong>
-                {latestSummary.hardShare.toLocaleString('it-IT', { maximumFractionDigits: 1 })}%
-              </strong>
-              <small>Quota svolta alle intensità più elevate</small>
-            </div>
-          </div>
-
-          <div
-            className="zone-distribution"
-            role="img"
-            aria-label="Distribuzione percentuale delle zone cardiache nell’ultima corsa"
-          >
-            {latestSummary.zones.map((zone, index) => (
-              <span
-                key={zone.zone}
-                style={{
-                  width: `${zone.percentage}%`,
-                  backgroundColor: HEART_RATE_ZONE_COLORS[index],
-                }}
-                title={`Z${zone.zone}: ${formatDuration(zone.seconds)} (${zone.percentage.toFixed(1)}%)`}
+            <label className="effort-pareto-toggle">
+              <input
+                type="checkbox"
+                checked={showPareto}
+                onChange={(event) => setShowPareto(event.target.checked)}
               />
-            ))}
+              <span>Fronte di Pareto</span>
+            </label>
           </div>
-          <div className="zone-legend">
-            {latestSummary.zones.map((zone, index) => (
-              <div key={zone.zone}>
-                <i style={{ backgroundColor: HEART_RATE_ZONE_COLORS[index] }} />
-                <span>Z{zone.zone}</span>
-                <strong>{formatDuration(zone.seconds)}</strong>
-                <small>{zone.percentage.toFixed(0)}%</small>
-              </div>
-            ))}
-          </div>
-
-          {chartData.length > 1 && (
-            <div className="zone-history">
-              <h3>Distribuzione nelle ultime attività</h3>
-              <p>Minuti in ciascuna zona; l’ultima corsa è la colonna più a destra.</p>
-              <div className="zone-history-chart">
-                <ChartContainer>
-                  <BarChart data={chartData} margin={{ top: 12, right: 18, left: 0, bottom: 4 }}>
-                    <CartesianGrid vertical={false} stroke="#e1e4df" />
-                    <XAxis dataKey="date" tickLine={false} axisLine={false} />
-                    <YAxis
-                      tickFormatter={(value) => `${Math.round(value)}m`}
-                      tickLine={false}
-                      axisLine={false}
-                      width={40}
-                    />
-                    <Tooltip
-                      formatter={(value, name) => [
-                        `${Number(value).toLocaleString('it-IT', {
-                          maximumFractionDigits: 1,
-                        })} min`,
-                        String(name).toUpperCase(),
-                      ]}
-                    />
-                    {HEART_RATE_ZONE_COLORS.map((color, index) => (
-                      <Bar
-                        key={`z${index + 1}`}
-                        dataKey={`z${index + 1}`}
-                        stackId="zones"
-                        fill={color}
-                        name={`Z${index + 1}`}
-                        radius={index === 4 ? [5, 5, 0, 0] : 0}
-                      />
-                    ))}
-                  </BarChart>
-                </ChartContainer>
-              </div>
-            </div>
-          )}
+          <EffortScatterPlot
+            historicalData={filteredHistorical}
+            latestPoint={allPoints.latest}
+            showLatest={latestInRange}
+            showPareto={showPareto}
+            onSelect={setSelectedActivity}
+            includeDistanceInTooltip
+          />
         </>
       ) : (
-        <div className="comparison-empty zone-empty">
-          <strong>Zone non ancora disponibili per questa corsa</strong>
-          <p>
-            Premi “Sincronizza Garmin”: le attività più recenti prive di zone vengono
-            completate progressivamente.
-          </p>
+        <div className="comparison-empty">
+          <strong>Nessuna corsa in questo intervallo</strong>
+          <p>Allarga lo slider della distanza per visualizzare altre attività.</p>
         </div>
       )}
-    </section>
+      {selectedActivity && (
+        <ActivityDetailModal
+          activity={selectedActivity}
+          onClose={() => setSelectedActivity(null)}
+          fallbackTitle="Corsa"
+        />
+      )}
+    </article>
   )
 }
 
-function Dashboard({ activities, syncState, onSync }) {
+// Gestisce dashboard.
+function Dashboard({ activities }) {
   const analysis = useMemo(() => analyzeDashboard(activities), [activities])
 
-  if (!analysis) return null
+  if (!analysis) {
+    return (
+      <div className="page-stack">
+        <section className="page-heading compact-heading">
+          <div>
+            <p className="eyebrow">Corsa</p>
+            <h1>Nessuna corsa disponibile.</h1>
+            <p>Sincronizza Garmin dalla dashboard generale per importare le attività.</p>
+          </div>
+        </section>
+      </div>
+    )
+  }
 
+  // Gestisce pace axis formatter.
   const paceAxisFormatter = (seconds) => formatPaceDecimal(seconds / 60)
+  // Gestisce pace formatter.
   const paceFormatter = (seconds) => `${formatPaceDecimal(seconds / 60)} /km`
   const latestPaceSeconds = analysis.latestPace ? analysis.latestPace * 60 : null
   const referencePaceAtHr = analysis.heartRateReferencePace
@@ -670,9 +1570,6 @@ function Dashboard({ activities, syncState, onSync }) {
     ? analysis.distanceReferencePace * 60
     : null
   const expectedPaceSeconds = analysis.expectedPace ? analysis.expectedPace * 60 : null
-  const bestComparablePaceSeconds = analysis.bestComparablePace
-    ? analysis.bestComparablePace * 60
-    : null
   const percentileValue = analysis.performancePercentile != null
     ? Math.round(analysis.performancePercentile)
     : null
@@ -709,68 +1606,37 @@ function Dashboard({ activities, syncState, onSync }) {
       : `${Math.abs(Math.round(regularityValue))} s/km ${
           regularityValue < 0 ? 'più veloce' : 'più lenta'
         } della mediana`
-  const positiveSignals = [
-    comparisonStatus(analysis.latestHr, analysis.paceReferenceHr, true),
-    comparisonStatus(latestPaceSeconds, referencePaceAtHr, true),
-    comparisonStatus(latestPaceSeconds, referencePaceAtDistance, true),
-    comparisonStatus(analysis.latestEfficiency, analysis.efficiencyReference, false),
-  ].filter((status) => status?.tone === 'positive').length
+  const analyzedPeriod = formatAnalyzedPeriod(analysis)
 
   return (
     <div className="page-stack">
-      <section className="page-heading latest-analysis-heading">
+      <section className="page-heading latest-analysis-heading running-heading">
         <div>
-          <p className="eyebrow">Dashboard</p>
-          <h1>Dentro la tua ultima corsa.</h1>
-          <p>
-            Confronti con attività simili per capire se stai correndo più velocemente
-            o con minore sforzo cardiaco.
-          </p>
-        </div>
-        <div className="dashboard-actions">
-          <button
-            type="button"
-            className="sync-button"
-            onClick={onSync}
-            disabled={syncState.status === 'loading'}
-          >
-            <span
-              className={syncState.status === 'loading' ? 'sync-icon is-spinning' : 'sync-icon'}
-              aria-hidden="true"
-            >
-              ↻
-            </span>
-            {syncState.status === 'loading' ? 'Sincronizzazione…' : 'Sincronizza Garmin'}
-          </button>
-          {syncState.message && (
-            <p
-              className={`sync-message ${syncState.status}`}
-              role={syncState.status === 'error' ? 'alert' : 'status'}
-            >
-              {syncState.message}
-            </p>
-          )}
+          <p className="eyebrow">Corsa</p>
+          <h1>Dentro l'ultima corsa.</h1>
         </div>
       </section>
 
-      <LatestRunSummary activity={analysis.latest} />
-
-      <section className="analysis-verdict">
-        <div>
-          <span>Lettura sintetica</span>
-          <strong>
-            {positiveSignals >= 3
-              ? 'Segnali di miglioramento solidi'
-              : positiveSignals >= 1
-                ? 'Alcuni segnali positivi'
-                : 'Prestazione in linea o da consolidare'}
-          </strong>
-        </div>
-        <p>
-          {positiveSignals} indicatori positivi su 4 · confronto basato
-          {analysis.usedRecentWindow ? ' sugli ultimi 12 mesi' : ' su tutto lo storico disponibile'}.
-        </p>
+      <section className="latest-activity-overview" aria-label="Ultima corsa e percorso">
+        <LatestRunSummary activity={analysis.latest} />
+        <LatestActivityRoute
+          activityId={analysis.latest.activityId}
+          sport="running"
+        />
       </section>
+
+      <LatestActivitySplits
+        activityId={analysis.latest.activityId}
+        activityLabel="corsa"
+        sport="running"
+      />
+
+      <HeartRateZonePanel
+        latest={analysis.latest}
+        historical={analysis.historical}
+        activityLabel="corsa"
+        titleId="running-heart-rate-zone-title"
+      />
 
       <section className="comparison-grid" aria-label="Confronti dell’ultima corsa">
         <ComparisonChart
@@ -791,7 +1657,11 @@ function Dashboard({ activities, syncState, onSync }) {
               ? 'Stessa FC della mediana'
               : `${Math.abs(Math.round(difference))} bpm ${difference < 0 ? 'in meno' : 'in più'}`
           )}
-          detail="Un valore più basso indica minore sforzo."
+          detail=""
+          rangeLabel={analysis.latestPace
+            ? `${formatPaceDecimal(analysis.latestPace * 0.95)} – ${formatPaceDecimal(analysis.latestPace * 1.05)} /km`
+            : 'non disponibile'}
+          periodLabel={analyzedPeriod}
         />
         <ComparisonChart
           eyebrow="Velocità a pari sforzo"
@@ -811,7 +1681,11 @@ function Dashboard({ activities, syncState, onSync }) {
               ? 'Stesso passo della mediana'
               : `${Math.abs(Math.round(difference))} s/km ${difference < 0 ? 'più veloce' : 'più lento'}`
           )}
-          detail="Un passo più basso è più veloce."
+          detail=""
+          rangeLabel={analysis.latestHr
+            ? `${Math.max(0, Math.round(analysis.latestHr - 5))} – ${Math.round(analysis.latestHr + 5)} bpm`
+            : 'non disponibile'}
+          periodLabel={analyzedPeriod}
         />
         <ComparisonChart
           eyebrow="Prestazione sulla distanza"
@@ -832,6 +1706,10 @@ function Dashboard({ activities, syncState, onSync }) {
               : `${Math.abs(Math.round(difference))} s/km ${difference < 0 ? 'più veloce' : 'più lento'}`
           )}
           detail={`Distanza di riferimento: ${formatDistance(analysis.latestDistance)}.`}
+          rangeLabel={analysis.latestDistance
+            ? `${formatDistance(analysis.latestDistance * 0.9)} – ${formatDistance(analysis.latestDistance * 1.1)}`
+            : 'non disponibile'}
+          periodLabel={analyzedPeriod}
         />
         <ComparisonChart
           eyebrow="Efficienza aerobica"
@@ -858,16 +1736,18 @@ function Dashboard({ activities, syncState, onSync }) {
                 maximumFractionDigits: 2,
               })} punti ${difference > 0 ? 'in più' : 'in meno'}`
           )}
-          detail="Un indice più alto indica maggiore efficienza."
+          detail=""
+          rangeLabel="tutte le corse con passo e frequenza cardiaca validi"
+          periodLabel={analyzedPeriod}
         />
       </section>
 
       <section className="analysis-section-heading">
         <p className="eyebrow">Prestazione attesa</p>
-        <h2>Quanto hai fatto meglio o peggio del previsto</h2>
+        <h2>Quanto ho fatto meglio o peggio del previsto</h2>
         <p>
           I valori attesi sono stimati dallo storico considerando contemporaneamente
-          distanza, passo e frequenza cardiaca, senza utilizzare il dislivello.
+          distanza, passo e frequenza cardiaca.
         </p>
       </section>
 
@@ -894,6 +1774,7 @@ function Dashboard({ activities, syncState, onSync }) {
               }`
           )}
           detail="Meno battiti del previsto è un segnale positivo."
+          periodLabel={analyzedPeriod}
         />
         <ComparisonChart
           eyebrow="Modello prestativo"
@@ -917,31 +1798,7 @@ function Dashboard({ activities, syncState, onSync }) {
               }`
           )}
           detail="Il modello controlla anche la distanza percorsa."
-        />
-        <ComparisonChart
-          eyebrow="Migliore prestazione"
-          title="Distanza dal tuo miglior risultato"
-          description="Confronto con il passo migliore registrato su una distanza entro il ±10%."
-          meaning="Mostra quanto il passo dell’ultima corsa è vicino al tuo passo più veloce mai registrato su una distanza comparabile."
-          calculation="Selezioniamo le corse entro il ±10% della distanza attuale, individuiamo quella con il passo medio più basso e la utilizziamo come miglior riferimento."
-          interpretation="Eguagliare o migliorare quel passo produce un risultato positivo; essere più lenti mostra la distanza percentuale dal miglior riferimento."
-          caveat="Il miglior dato può provenire da una gara o da condizioni molto diverse. Il confronto non implica che ogni allenamento debba avvicinarsi al record."
-          latestValue={latestPaceSeconds}
-          referenceValue={bestComparablePaceSeconds}
-          sampleCount={analysis.sameDistance.length}
-          formatter={paceFormatter}
-          axisFormatter={paceAxisFormatter}
-          referenceLabel="Miglior passo"
-          deltaFormatter={(difference) => (
-            Math.round(difference) === 0
-              ? 'Hai eguagliato il miglior passo'
-              : `${Math.abs(Math.round(difference))} s/km ${
-                difference < 0 ? 'meglio del precedente riferimento' : 'dal miglior passo'
-              }`
-          )}
-          detail={analysis.bestComparable
-            ? `Riferimento del ${formatDate(analysis.bestComparable.startTimeLocal)}.`
-            : undefined}
+          periodLabel={analyzedPeriod}
         />
         <ComparisonChart
           eyebrow="Costo cardiaco"
@@ -962,6 +1819,7 @@ function Dashboard({ activities, syncState, onSync }) {
             }`
           )}
           detail="Il confronto usa corse di distanza simile."
+          periodLabel={analyzedPeriod}
         />
       </section>
 
@@ -982,6 +1840,7 @@ function Dashboard({ activities, syncState, onSync }) {
           progress={percentileValue ?? 0}
           progressLabel={analysis.percentileBasis}
           meta={`${analysis.sameDistance.length} corse simili`}
+          periodLabel={analyzedPeriod}
           information={{
             meaning: 'Indica la posizione dell’ultima corsa rispetto alle attività percorse su una distanza simile. Il 90° percentile significa che il risultato supera il 90% del campione.',
             calculation: 'Selezioniamo le corse entro il ±10% della distanza. Con almeno tre valori completi ordiniamo il campione per efficienza aerobica; altrimenti lo ordiniamo per passo. Il percentile è la quota di corse che l’ultima attività ha eguagliato o superato.',
@@ -1002,6 +1861,7 @@ function Dashboard({ activities, syncState, onSync }) {
           progress={exceptionalityProgress}
           progressLabel="Da −3σ a +3σ"
           meta="0σ rappresenta una corsa normale"
+          periodLabel={analyzedPeriod}
           centered
           information={{
             meaning: 'Misura quanto la prestazione si discosta da ciò che il tuo storico avrebbe fatto prevedere per quella distanza, quel passo e quella frequenza cardiaca.',
@@ -1030,6 +1890,7 @@ function Dashboard({ activities, syncState, onSync }) {
             : `Mediana ${analysis.loadReference.toLocaleString('it-IT', {
               maximumFractionDigits: 1,
             })}`}
+          periodLabel={analyzedPeriod}
           information={{
             meaning: 'Stima l’impatto cardiovascolare della singola attività combinando durata e intensità media.',
             calculation: 'Moltiplichiamo i minuti di corsa per il quadrato del rapporto tra FC media e massima FC osservata nel tuo storico. Il risultato viene poi confrontato con la mediana delle tue attività.',
@@ -1047,6 +1908,7 @@ function Dashboard({ activities, syncState, onSync }) {
             : Math.min(100, analysis.fatigueRatio * 50)}
           progressLabel="Rispetto alla media settimanale delle 4 settimane"
           meta={`Riferimento ${formatDistance(analysis.weeklyDistanceBaseline)}`}
+          periodLabel="Ultimi 7 / 28 giorni"
           information={{
             meaning: 'Descrive il volume di corsa accumulato prima dell’ultima attività, utile per contestualizzare una prestazione svolta con più o meno carico recente.',
             calculation: 'Sommiamo i chilometri dei 7 giorni precedenti e li confrontiamo con la distanza dei 28 giorni precedenti divisa per quattro.',
@@ -1068,6 +1930,7 @@ function Dashboard({ activities, syncState, onSync }) {
             : Math.min(100, (analysis.paceVariability / 15) * 100)}
           progressLabel="Variabilità del passo: più bassa è più regolare"
           meta={`${analysis.regularitySampleCount} corse confrontate`}
+          periodLabel={analyzedPeriod}
           information={{
             meaning: 'Mostra quanto il passo dell’ultima corsa è vicino al tuo passo abituale sulle distanze comparabili.',
             calculation: 'Confrontiamo il passo con la mediana delle corse entro il ±10% della distanza e calcoliamo anche la variabilità storica come deviazione standard divisa per passo medio.',
@@ -1100,6 +1963,7 @@ function Dashboard({ activities, syncState, onSync }) {
               minimumFractionDigits: 2,
               maximumFractionDigits: 2,
             })}× · ${analysis.heartRateRatioSampleCount} corse`}
+          periodLabel={analyzedPeriod}
           information={{
             meaning: 'Rappresenta quanto il picco cardiaco della corsa si è allontanato dalla frequenza cardiaca mantenuta mediamente.',
             calculation: 'Dividiamo la FC massima registrata nell’attività per la FC media. Un rapporto di 1,15× equivale a un picco del 15% superiore alla media.',
@@ -1109,9 +1973,15 @@ function Dashboard({ activities, syncState, onSync }) {
         />
       </section>
 
-      <HeartRateZoneAnalysis latest={analysis.latest} historical={analysis.historical} />
+      <ExpectedPaceDeviationChart historical={analysis.allPrevious} latest={analysis.latest} />
 
-      <EffortScatter historical={analysis.historical} latest={analysis.latest} />
+      <EffortScatter historical={analysis.allPrevious} latest={analysis.latest} />
+
+      <DistanceEffortScatter historical={analysis.allPrevious} latest={analysis.latest} />
+
+      <RunningVisualAnalysis activities={activities} latest={analysis.latest} />
+
+      <LatestRunPromptPanel analysis={analysis} activities={activities} />
     </div>
   )
 }

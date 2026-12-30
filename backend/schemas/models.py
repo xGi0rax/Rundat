@@ -19,6 +19,7 @@ class HeartRateZone(ApiModel):
 class ActivitySummary(ApiModel):
     activity_id: int = Field(alias="activityId")
     activity_name: str | None = Field(default=None, alias="activityName")
+    activity_type: Literal["running", "cycling", "generic", "other"] = Field(alias="activityType")
     start_time_local: datetime = Field(alias="startTimeLocal")
     distance: float = Field(ge=0, description="Distance in metres")
     km: float = Field(ge=0)
@@ -36,20 +37,42 @@ class ActivitySummary(ApiModel):
     )
 
 
-class PersonalBest(ApiModel):
+class RoutePoint(ApiModel):
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
+    elevation: float | None = None
+
+
+class ActivityRoute(ApiModel):
+    activity_id: int = Field(alias="activityId")
+    status: Literal["success", "unavailable", "failed", "pending"]
+    points: list[RoutePoint] = Field(default_factory=list)
+    point_count: int = Field(alias="pointCount", ge=0)
+    error_message: str | None = Field(default=None, alias="errorMessage")
+
+
+class ActivityLap(ApiModel):
+    lap_index: int = Field(alias="lapIndex", ge=1)
     distance: float = Field(ge=0)
-    date: str
-    time: str
+    duration: float = Field(ge=0)
+    moving_duration: float | None = Field(default=None, alias="movingDuration", ge=0)
+    average_speed: float | None = Field(default=None, alias="averageSpeed", ge=0)
     pace: str | None = None
-    hr: float | None = Field(default=None, ge=0)
+    pace_decimal: float | None = Field(default=None, alias="paceDecimal", ge=0)
+    average_hr: float | None = Field(default=None, alias="averageHR", ge=0)
+    max_hr: float | None = Field(default=None, alias="maxHR", ge=0)
+    average_cadence: float | None = Field(default=None, alias="averageCadence", ge=0)
+    elevation_gain: float | None = Field(default=None, alias="elevationGain")
+    elevation_loss: float | None = Field(default=None, alias="elevationLoss")
+    intensity_type: str | None = Field(default=None, alias="intensityType")
 
 
-class PersonalBestHistory(ApiModel):
-    record_key: str = Field(alias="recordKey")
-    distance: float = Field(gt=0, description="Record distance in kilometres")
-    duration: float = Field(ge=0, description="Record duration in seconds")
-    date: str
-    observed_at: datetime = Field(alias="observedAt")
+class ActivitySplits(ApiModel):
+    activity_id: int = Field(alias="activityId")
+    status: Literal["success", "unavailable", "failed", "pending"]
+    laps: list[ActivityLap] = Field(default_factory=list)
+    lap_count: int = Field(alias="lapCount", ge=0)
+    error_message: str | None = Field(default=None, alias="errorMessage")
 
 
 class DashboardSummary(ApiModel):
@@ -59,7 +82,19 @@ class DashboardSummary(ApiModel):
     average_pace: str | None = Field(default=None, alias="averagePace")
     average_pace_decimal: float | None = Field(default=None, alias="averagePaceDecimal", ge=0)
     latest_activity: ActivitySummary | None = Field(default=None, alias="latestActivity")
-    personal_bests: dict[str, PersonalBest] = Field(alias="personalBests")
+
+
+class GarminDiagnosticMetric(ApiModel):
+    metric: str
+    snapshot_date: str = Field(alias="snapshotDate")
+    status: Literal["available", "empty", "error", "unavailable"]
+    error_message: str | None = Field(default=None, alias="errorMessage")
+    fetched_at: datetime = Field(alias="fetchedAt")
+
+
+class GarminDiagnosticRun(ApiModel):
+    days: int = Field(ge=1, le=31)
+    metrics: list[GarminDiagnosticMetric]
 
 
 class SyncRun(ApiModel):

@@ -3,22 +3,17 @@ import {
   CartesianGrid,
   Line,
   LineChart,
-  ReferenceLine,
   Tooltip,
   XAxis,
   YAxis,
 } from 'recharts'
 import ChartContainer from './ChartContainer.jsx'
-import { formatDate, formatDistance, formatDuration, formatPaceDecimal } from '../utils/formatters.js'
+import PeriodPicker from './PeriodPicker.jsx'
+import PerformanceOverview from './PerformanceOverview.jsx'
+import { beginningOfWeek, localDateKey } from '../utils/dateUtils.js'
+import { formatDate, formatDistance, formatPaceDecimal } from '../utils/formatters.js'
+import { periodStart } from '../domain/periods.js'
 
-const trendPeriods = [
-  { value: 1, label: '1 mese' },
-  { value: 2, label: '2 mesi' },
-  { value: 6, label: '6 mesi' },
-  { value: 12, label: '1 anno' },
-  { value: 24, label: '2 anni' },
-  { value: 'all', label: 'Tutto' },
-]
 const trendGranularities = [
   { value: 'week', label: 'Settimana' },
   { value: 'month', label: 'Mese' },
@@ -30,14 +25,6 @@ const longMonth = new Intl.DateTimeFormat('it-IT', {
   year: 'numeric',
 })
 
-const recordLabels = {
-  '1k': '1 km',
-  '5k': '5 km',
-  '10k': '10 km',
-  'Half Marathon': 'Mezza maratona',
-  'Full Marathon': 'Maratona',
-}
-
 const metricDefinitions = [
   {
     key: 'km',
@@ -47,21 +34,21 @@ const metricDefinitions = [
     color: '#ef5b24',
     format: (value) => formatDistance(value),
   },
-  {
-    key: 'hours',
-    eyebrow: 'Volume',
-    title: 'Tempo settimanale',
-    description: 'Ore complessive di corsa ogni settimana.',
-    color: '#315e3b',
-    format: (value) => `${Number(value).toLocaleString('it-IT', { maximumFractionDigits: 1 })} h`,
-  },
-  {
+    {
     key: 'runs',
     eyebrow: 'Costanza',
     title: 'Corse settimanali',
     description: 'Numero di attività registrate ogni settimana.',
     color: '#87672d',
     format: (value) => `${Math.round(value)} ${Math.round(value) === 1 ? 'corsa' : 'corse'}`,
+  },
+  {
+    key: 'longest',
+    eyebrow: 'Resistenza',
+    title: 'Corsa più lunga',
+    description: 'Distanza massima raggiunta in ciascuna settimana.',
+    color: '#70549b',
+    format: (value) => formatDistance(value),
   },
   {
     key: 'averageRunKm',
@@ -90,24 +77,10 @@ const metricDefinitions = [
     format: (value) => `${Math.round(value)} bpm`,
     directionOnly: true,
   },
-  {
-    key: 'longest',
-    eyebrow: 'Resistenza',
-    title: 'Corsa più lunga',
-    description: 'Distanza massima raggiunta in ciascuna settimana.',
-    color: '#70549b',
-    format: (value) => formatDistance(value),
-  },
+
 ]
 
-function beginningOfWeek(date) {
-  const result = new Date(date)
-  const day = (result.getDay() + 6) % 7
-  result.setDate(result.getDate() - day)
-  result.setHours(0, 0, 0, 0)
-  return result
-}
-
+// Gestisce beginning of month.
 function beginningOfMonth(date) {
   const result = new Date(date)
   result.setDate(1)
@@ -115,6 +88,7 @@ function beginningOfMonth(date) {
   return result
 }
 
+// Gestisce beginning of year.
 function beginningOfYear(date) {
   const result = new Date(date)
   result.setMonth(0, 1)
@@ -122,19 +96,41 @@ function beginningOfYear(date) {
   return result
 }
 
+// Gestisce beginning of trend period.
 function beginningOfTrendPeriod(date, granularity) {
   if (granularity === 'month') return beginningOfMonth(date)
   if (granularity === 'year') return beginningOfYear(date)
   return beginningOfWeek(date)
 }
 
-function localDateKey(date) {
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
+function periodAlignmentLabel(unit, granularity) {
+  if (unit === 'week') return 'Fai partire la settimana da lunedì'
+  if (granularity === 'week') {
+    if (unit === 'month') return "Fai partire dal lunedì della settimana con l'inizio del mese"
+    if (unit === 'year') return "Fai partire dal lunedì della settimana con l'inizio dell'anno"
+  }
+  if (unit === 'month') return 'Fai partire a inizio mese'
+  return 'Fai partire a inizio anno'
 }
 
+function alignedPeriodStart(period, referenceDate) {
+  const anchor = period.unit === 'week'
+    ? beginningOfWeek(referenceDate)
+    : period.unit === 'month'
+      ? beginningOfMonth(referenceDate)
+      : beginningOfYear(referenceDate)
+  const blockStart = new Date(anchor)
+  if (period.unit === 'week') {
+    blockStart.setDate(blockStart.getDate() - ((period.amount - 1) * 7))
+  } else if (period.unit === 'month') {
+    blockStart.setMonth(blockStart.getMonth() - (period.amount - 1))
+  } else {
+    blockStart.setFullYear(blockStart.getFullYear() - (period.amount - 1))
+  }
+  return blockStart
+}
+
+// Gestisce activity distance km.
 function activityDistanceKm(activity) {
   const km = Number(activity.km)
   if (Number.isFinite(km)) return km
@@ -142,21 +138,7 @@ function activityDistanceKm(activity) {
   return Number.isFinite(metres) ? metres / 1000 : 0
 }
 
-function rangeStart(activities, period) {
-  if (period === 'all') {
-    const dates = activities
-      .map((activity) => new Date(activity.startTimeLocal))
-      .filter((date) => !Number.isNaN(date.getTime()))
-    const earliest = dates.length ? new Date(Math.min(...dates)) : new Date()
-    earliest.setHours(0, 0, 0, 0)
-    return earliest
-  }
-  const start = new Date()
-  start.setMonth(start.getMonth() - period)
-  start.setHours(0, 0, 0, 0)
-  return start
-}
-
+// Gestisce aggregate trends.
 function aggregateTrends(activities, start, end, granularity) {
   const periods = []
   const byDate = new Map()
@@ -181,7 +163,7 @@ function aggregateTrends(activities, start, end, granularity) {
 
   activities.forEach((activity) => {
     const activityDate = new Date(activity.startTimeLocal)
-    if (Number.isNaN(activityDate.getTime()) || activityDate < start || activityDate > end) return
+    if (Number.isNaN(activityDate.getTime()) || activityDate < bucketStart || activityDate > end) return
     const trendPeriod = byDate.get(
       localDateKey(beginningOfTrendPeriod(activityDate, granularity)),
     )
@@ -213,6 +195,7 @@ function aggregateTrends(activities, start, end, granularity) {
   }))
 }
 
+// Gestisce metric copy.
 function metricCopy(metric, granularity) {
   const words = {
     week: {
@@ -231,6 +214,7 @@ function metricCopy(metric, granularity) {
       pluralAdjective: 'annuali',
     },
   }[granularity]
+  // Gestisce replace period words.
   const replacePeriodWords = (value) => value
     .replaceAll('settimanali', words.pluralAdjective)
     .replaceAll('settimanale', words.adjective)
@@ -243,6 +227,7 @@ function metricCopy(metric, granularity) {
   }
 }
 
+// Gestisce trend tick label.
 function trendTickLabel(value, granularity, showMonthYear) {
   const date = new Date(`${value}T00:00:00`)
   if (granularity === 'year') return String(date.getFullYear())
@@ -253,6 +238,7 @@ function trendTickLabel(value, granularity, showMonthYear) {
   return formatDate(date, 'short')
 }
 
+// Gestisce trend period label.
 function trendPeriodLabel(value, granularity) {
   const date = new Date(`${value}T00:00:00`)
   if (granularity === 'year') return `Anno ${date.getFullYear()}`
@@ -260,6 +246,7 @@ function trendPeriodLabel(value, granularity) {
   return `Settimana del ${formatDate(date)}`
 }
 
+// Gestisce analyze linear trend.
 function analyzeLinearTrend(data, key, ignoreZero = false) {
   const points = data
     .map((point, index) => ({
@@ -306,6 +293,7 @@ function analyzeLinearTrend(data, key, ignoreZero = false) {
   }
 }
 
+// Gestisce run axis scale.
 function runAxisScale(data) {
   const maximum = Math.max(0, ...data.map((point) => Number(point.runs) || 0))
 
@@ -327,6 +315,7 @@ function runAxisScale(data) {
   }
 }
 
+// Gestisce trend badge.
 function TrendBadge({ percent, lowerIsBetter = false, directionOnly = false }) {
   if (percent == null || !Number.isFinite(percent)) return null
 
@@ -365,6 +354,7 @@ function TrendBadge({ percent, lowerIsBetter = false, directionOnly = false }) {
   )
 }
 
+// Gestisce trend chart.
 function TrendChart({ metric: baseMetric, data, granularity }) {
   const metric = metricCopy(baseMetric, granularity)
   const hasData = data.some((point) => (
@@ -401,7 +391,7 @@ function TrendChart({ metric: baseMetric, data, granularity }) {
         <div className="trend-chart">
           <ChartContainer>
             <LineChart data={analysis.data} margin={{ top: 12, right: 12, left: 0, bottom: 0 }}>
-              <CartesianGrid vertical={false} stroke="#e1e4df" />
+              <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
               <XAxis
                 dataKey="date"
                 tickFormatter={(value) => trendTickLabel(value, granularity, showMonthYear)}
@@ -424,7 +414,7 @@ function TrendChart({ metric: baseMetric, data, granularity }) {
                 reversed={metric.reversed}
               />
               <Tooltip
-                itemSorter={(item) => (item.dataKey === 'trendValue' ? 1 : 0)}
+                itemSorter={(item) => (item?.dataKey === 'trendValue' ? 1 : 0)}
                 formatter={(value, name) => [
                   metric.format(value),
                   name,
@@ -437,8 +427,8 @@ function TrendChart({ metric: baseMetric, data, granularity }) {
                 name={metric.title}
                 stroke={metric.color}
                 strokeWidth={3}
-                dot={false}
-                activeDot={false}
+                dot={{ fill: '#ffffff', stroke: metric.color, strokeWidth: 2, r: 3 }}
+                activeDot={{ fill: metric.color, stroke: '#ffffff', strokeWidth: 2, r: 5 }}
                 connectNulls={false}
               />
               <Line
@@ -462,195 +452,81 @@ function TrendChart({ metric: baseMetric, data, granularity }) {
   )
 }
 
-function recordDataForRange(recordHistory, recordKey, start, period) {
-  const records = recordHistory
-    .filter((record) => record.recordKey === recordKey)
-    .sort((a, b) => new Date(a.date) - new Date(b.date))
-  if (period === 'all') return records
-
-  const inside = records.filter((record) => new Date(`${record.date}T00:00:00`) >= start)
-  const preceding = records.filter((record) => new Date(`${record.date}T00:00:00`) < start).at(-1)
-  return preceding
-    ? [{ ...preceding, date: localDateKey(start), baseline: true }, ...inside]
-    : inside
-}
-
-function RecordTrend({ history, start, period }) {
-  const availableRecords = Object.keys(recordLabels).filter((recordKey) => (
-    history.some((record) => record.recordKey === recordKey)
-  ))
-  const [selectedRecord, setSelectedRecord] = useState(null)
-  const activeRecord = availableRecords.includes(selectedRecord)
-    ? selectedRecord
-    : availableRecords[0]
-  const data = useMemo(
-    () => (
-      activeRecord
-        ? recordDataForRange(history, activeRecord, start, period)
-        : []
-    ),
-    [activeRecord, history, period, start],
-  )
-  const analysis = useMemo(() => analyzeLinearTrend(data, 'duration'), [data])
-
-  return (
-    <article className="panel record-trend-panel">
-      <div className="panel-heading record-trend-heading">
-        <div>
-          <p className="eyebrow">Record Garmin</p>
-          <div className="trend-title-row">
-            <h2>Progressione dei record personali</h2>
-            <TrendBadge percent={analysis.percent} lowerIsBetter />
-          </div>
-          <p>Ogni punto rappresenta un record restituito da Garmin Connect.</p>
-        </div>
-        {availableRecords.length > 0 && (
-          <div className="record-trend-selector" role="group" aria-label="Distanza del record">
-            {availableRecords.map((recordKey) => (
-              <button
-                type="button"
-                key={recordKey}
-                className={activeRecord === recordKey ? 'active' : ''}
-                aria-pressed={activeRecord === recordKey}
-                onClick={() => setSelectedRecord(recordKey)}
-              >
-                {recordLabels[recordKey]}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {data.length > 0 ? (
-        <div className="record-trend-chart">
-          <ChartContainer>
-            <LineChart data={analysis.data} margin={{ top: 16, right: 22, left: 4, bottom: 0 }}>
-              <CartesianGrid vertical={false} stroke="#e1e4df" />
-              <XAxis
-                dataKey="date"
-                tickFormatter={(value) => formatDate(value, 'short')}
-                tickLine={false}
-                axisLine={false}
-                minTickGap={36}
-              />
-              <YAxis
-                orientation="right"
-                tickFormatter={formatDuration}
-                tickLine={false}
-                axisLine={false}
-                width={64}
-                domain={['auto', 'auto']}
-                reversed
-              />
-              <Tooltip
-                formatter={(value, name) => [
-                  formatDuration(value),
-                  name === 'trendValue' ? 'Andamento' : recordLabels[activeRecord],
-                ]}
-                labelFormatter={(value) => formatDate(value)}
-              />
-              <Line
-                type="stepAfter"
-                dataKey="duration"
-                stroke="#ef5b24"
-                strokeWidth={3}
-                dot={false}
-                activeDot={false}
-              />
-              {data.length > 1 ? (
-                <Line
-                  type="linear"
-                  dataKey="trendValue"
-                  name="Andamento"
-                  stroke="#667068"
-                  strokeWidth={2}
-                  strokeDasharray="8 6"
-                  dot={false}
-                  activeDot={false}
-                  isAnimationActive={false}
-                />
-              ) : (
-                <ReferenceLine
-                  y={data[0].duration}
-                  stroke="#667068"
-                  strokeWidth={2}
-                  strokeDasharray="8 6"
-                />
-              )}
-            </LineChart>
-          </ChartContainer>
-        </div>
-      ) : (
-        <div className="record-trend-empty">
-          <strong>Nessuno storico disponibile</strong>
-          <p>Sincronizza Garmin per salvare il primo punto dei tuoi record.</p>
-        </div>
-      )}
-    </article>
-  )
-}
-
-function Trends({ activities, recordHistory }) {
-  const [period, setPeriod] = useState(12)
+// Gestisce trends.
+function Trends({ activities, allActivities = activities }) {
+  const [period, setPeriod] = useState({ amount: 8, unit: 'month' })
   const [granularity, setGranularity] = useState('week')
-  const analysis = useMemo(() => {
+  const [excludeEmptyPeriods, setExcludeEmptyPeriods] = useState(false)
+  const [alignPeriod, setAlignPeriod] = useState(false)
+  const dateRange = useMemo(() => {
     const end = new Date()
-    const start = rangeStart(activities, period)
+    const rawStart = alignPeriod ? alignedPeriodStart(period, end) : periodStart(period, end)
     return {
-      start,
-      data: aggregateTrends(activities, start, end, granularity),
+      start: alignPeriod && granularity === 'week' ? beginningOfWeek(rawStart) : rawStart,
+      end,
     }
-  }, [activities, granularity, period])
-  const recordStart = useMemo(
-    () => rangeStart(activities, period),
-    [activities, period],
-  )
-
-  const granularityName = {
-    week: 'settimana',
-    month: 'mese',
-    year: 'anno',
-  }[granularity]
-
+  }, [alignPeriod, granularity, period])
+  const analysis = useMemo(() => {
+    const data = aggregateTrends(activities, dateRange.start, dateRange.end, granularity)
+    return {
+      start: dateRange.start,
+      data: excludeEmptyPeriods ? data.filter((point) => point.runs > 0) : data,
+    }
+  }, [activities, dateRange, excludeEmptyPeriods, granularity])
   return (
     <div className="page-stack">
       <section className="page-heading trends-heading">
         <div>
           <p className="eyebrow">Trend</p>
-          <h1>Come sta cambiando la tua corsa.</h1>
-          <p>Volume, ritmo e intensità aggregati per {granularityName}, insieme ai record personali.</p>
+          <h1>Andamento parametri corsa.</h1>
         </div>
         <div className="trend-controls">
-          <div className="period-control trend-period-control" role="group" aria-label="Periodo dei trend">
-            {trendPeriods.map((option) => (
-              <button
-                type="button"
-                key={option.value}
-                className={period === option.value ? 'active' : ''}
-                aria-pressed={period === option.value}
-                onClick={() => setPeriod(option.value)}
-              >
-                {option.label}
-              </button>
-            ))}
+          <PeriodPicker
+            value={period}
+            onChange={(value) => {
+              setPeriod(value)
+            }}
+            activities={activities}
+            idPrefix="trend-period"
+            className="trend-period-picker"
+            dateRange={dateRange}
+          />
+          <label className="monday-alignment-control">
+            <input
+              type="checkbox"
+              checked={alignPeriod}
+              onChange={(event) => setAlignPeriod(event.target.checked)}
+            />
+            {periodAlignmentLabel(period.unit, granularity)}
+          </label>
+          <div className="trend-granularity-group">
+            <span className="trend-granularity-label">Raggruppa per</span>
+            <div
+              className="period-control trend-period-control"
+              role="group"
+              aria-label="Raggruppamento dei trend"
+            >
+              {trendGranularities.map((option) => (
+                <button
+                  type="button"
+                  key={option.value}
+                  className={granularity === option.value ? 'active' : ''}
+                  aria-pressed={granularity === option.value}
+                  onClick={() => setGranularity(option.value)}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
           </div>
-          <div
-            className="period-control trend-period-control"
-            role="group"
-            aria-label="Raggruppamento dei trend"
-          >
-            {trendGranularities.map((option) => (
-              <button
-                type="button"
-                key={option.value}
-                className={granularity === option.value ? 'active' : ''}
-                aria-pressed={granularity === option.value}
-                onClick={() => setGranularity(option.value)}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
+          <label className="trend-anomaly-toggle">
+            <span>Escludi anomalie</span>
+            <input
+              type="checkbox"
+              checked={excludeEmptyPeriods}
+              onChange={(event) => setExcludeEmptyPeriods(event.target.checked)}
+            />
+          </label>
         </div>
       </section>
 
@@ -665,10 +541,8 @@ function Trends({ activities, recordHistory }) {
         ))}
       </section>
 
-      <RecordTrend
-        history={recordHistory}
-        start={recordStart}
-        period={period}
+      <PerformanceOverview
+        activities={allActivities}
       />
     </div>
   )

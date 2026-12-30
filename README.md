@@ -1,11 +1,12 @@
 # Rundat
 
-Dashboard personale per importare attività di corsa da CSV o Garmin Connect e
-analizzare volume, passo, frequenza cardiaca, record e trend.
+Dashboard personale per importare attività di corsa e bici da CSV o Garmin Connect,
+riunire il carico nelle zone cardiache e analizzare volume, passo, record e trend.
 
 ## Architettura
 
-- `backend/main.py`: API FastAPI e lifecycle applicativo;
+- `backend/main.py`: bootstrap FastAPI, middleware e lifecycle applicativo;
+- `backend/api/routes.py`: endpoint HTTP, autenticazione e gestione degli errori API;
 - `backend/domain/`: regole pure di normalizzazione e calcolo;
 - `backend/services/`: casi d'uso, sincronizzazione e repository SQLite;
 - `backend/infrastructure/`: integrazione Garmin Connect;
@@ -74,12 +75,24 @@ npm run check
 
 - `GET /api/health`
 - `GET /api/activities`
-- `GET /api/pbs`
-- `GET /api/pbs/history`
+- `GET /api/race-predictions`
+- `POST /api/diagnostics/garmin-form?days=7`
 - `GET /api/dashboard`
 - `POST /api/sync/csv`
 - `POST /api/sync/garmin`
 - `GET /api/sync/history`
+
+La sincronizzazione Garmin importa anche lo storico delle previsioni gara
+giornaliere e mensili tramite l'endpoint ufficiale Garmin. La card Trend usa
+questi valori già calcolati da Garmin e non ricalcola localmente i tempi.
+
+La diagnostica Garmin interroga per gli ultimi giorni le metriche di forma,
+recupero e prestazione disponibili nel client `garminconnect` (readiness,
+training status, HRV, sonno, stress, Body Battery, frequenza cardiaca a
+riposo, metriche massime ed endurance score). I payload grezzi vengono salvati
+nel database locale per verificare quali dati restituisce realmente l'account.
+La diagnostica è separata dalla sincronizzazione ordinaria e non modifica la
+dashboard.
 
 ## Nota di sicurezza
 

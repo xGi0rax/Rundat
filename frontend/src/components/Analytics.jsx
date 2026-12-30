@@ -11,37 +11,17 @@ import {
   YAxis,
 } from 'recharts'
 import ChartContainer from './ChartContainer.jsx'
+import PeriodPicker from './PeriodPicker.jsx'
+import { beginningOfWeek, localDateKey } from '../utils/dateUtils.js'
 import { formatDate, formatDistance, formatDuration, formatPaceDecimal } from '../utils/formatters.js'
+import { periodLabel, periodRange, periodStart, shiftPeriod } from '../domain/periods.js'
 
-const periods = [7, 14, 30, 60, 90, 180]
 const shortMonth = new Intl.DateTimeFormat('it-IT', { month: 'short' })
 const volumeGranularities = [
-  { value: 'day', label: 'Giorni' },
+  { value: 'week', label: 'Settimane' },
   { value: 'month', label: 'Mesi' },
   { value: 'year', label: 'Anni' },
 ]
-const volumeRanges = {
-  day: [
-    { value: 7, label: '7g' },
-    { value: 14, label: '14g' },
-    { value: 30, label: '30g' },
-  ],
-  month: [
-    { value: 6, label: '6 mesi' },
-    { value: 12, label: '1 anno' },
-    { value: 24, label: '2 anni' },
-    { value: 'all', label: 'Tutto' },
-  ],
-  year: [
-    { value: 'all', label: 'Tutto' },
-  ],
-}
-const defaultVolumeRanges = {
-  day: 30,
-  month: 12,
-  year: 'all',
-}
-
 const metricDefinitions = {
   longest: {
     eyebrow: 'Distanza',
@@ -69,64 +49,66 @@ const metricDefinitions = {
   },
 }
 
-function beginningOfWeek(date) {
-  const result = new Date(date)
-  const day = (result.getDay() + 6) % 7
-  result.setDate(result.getDate() - day)
-  result.setHours(0, 0, 0, 0)
-  return result
-}
-
+// Gestisce start of day.
 function startOfDay(date) {
   const result = new Date(date)
   result.setHours(0, 0, 0, 0)
   return result
 }
 
-function endOfDay(date) {
-  const result = new Date(date)
-  result.setHours(23, 59, 59, 999)
-  return result
-}
-
-function shiftDays(date, days) {
-  const result = new Date(date)
-  result.setDate(result.getDate() + days)
-  return result
-}
-
+// Gestisce beginning of month.
 function beginningOfMonth(date) {
   const result = startOfDay(date)
   result.setDate(1)
   return result
 }
 
+// Gestisce beginning of year.
 function beginningOfYear(date) {
   const result = startOfDay(date)
   result.setMonth(0, 1)
   return result
 }
 
-function firstMondayOnOrAfter(date) {
-  const result = startOfDay(date)
-  const dayFromMonday = (result.getDay() + 6) % 7
-  if (dayFromMonday !== 0) result.setDate(result.getDate() + (7 - dayFromMonday))
-  return result
+function periodAlignmentLabel(unit) {
+  if (unit === 'month') return 'Fai partire a inizio mese'
+  if (unit === 'year') return 'Fai partire a inizio anno'
+  return 'Fai partire la settimana da lunedì'
 }
 
+function alignedPeriodRange(period, referenceDate, offset = 0) {
+  const anchor = new Date(referenceDate)
+  if (period.unit === 'week') {
+    const dayFromMonday = (anchor.getDay() + 6) % 7
+    anchor.setDate(anchor.getDate() - dayFromMonday)
+  } else if (period.unit === 'month') {
+    anchor.setDate(1)
+  } else {
+    anchor.setMonth(0, 1)
+  }
+  anchor.setHours(0, 0, 0, 0)
+
+  const unitPeriod = { amount: 1, unit: period.unit }
+  const blockStart = shiftPeriod(
+    anchor,
+    unitPeriod,
+    -((period.amount - 1) + (period.amount * offset)),
+  )
+  const nextBlockStart = shiftPeriod(blockStart, unitPeriod, period.amount)
+  return {
+    start: blockStart,
+    end: offset === 0 ? new Date(referenceDate) : new Date(nextBlockStart.getTime() - 1),
+  }
+}
+
+// Gestisce inclusive calendar days.
 function inclusiveCalendarDays(start, end) {
   const startUtc = Date.UTC(start.getFullYear(), start.getMonth(), start.getDate())
   const endUtc = Date.UTC(end.getFullYear(), end.getMonth(), end.getDate())
   return Math.max(1, Math.round((endUtc - startUtc) / 86400000) + 1)
 }
 
-function localDateKey(date) {
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
-}
-
+// Gestisce activity distance km.
 function activityDistanceKm(activity) {
   const km = Number(activity.km)
   if (Number.isFinite(km)) return km
@@ -134,6 +116,7 @@ function activityDistanceKm(activity) {
   return Number.isFinite(metres) ? metres / 1000 : 0
 }
 
+// Gestisce week range label.
 function weekRangeLabel(value) {
   const monday = new Date(`${value}T00:00:00`)
   const sunday = new Date(monday)
@@ -141,6 +124,7 @@ function weekRangeLabel(value) {
   return `${formatDate(monday)} – ${formatDate(sunday)}`
 }
 
+// Gestisce create continuous weeks.
 function createContinuousWeeks(start, end) {
   const weeks = []
   for (const cursor = beginningOfWeek(start); cursor <= end; cursor.setDate(cursor.getDate() + 7)) {
@@ -158,13 +142,15 @@ function createContinuousWeeks(start, end) {
   return weeks
 }
 
+// Gestisce aggregate weeks.
 function aggregateWeeks(activities, start, end) {
-  const weeks = createContinuousWeeks(start, end)
+  const weekStart = beginningOfWeek(start)
+  const weeks = createContinuousWeeks(weekStart, end)
   const byDate = new Map(weeks.map((week) => [week.date, week]))
 
   activities.forEach((activity) => {
     const activityDate = new Date(activity.startTimeLocal)
-    if (Number.isNaN(activityDate.getTime()) || activityDate < start || activityDate > end) return
+    if (Number.isNaN(activityDate.getTime()) || activityDate < weekStart || activityDate > end) return
 
     const week = byDate.get(localDateKey(beginningOfWeek(activityDate)))
     if (!week) return
@@ -189,15 +175,10 @@ function aggregateWeeks(activities, start, end) {
   }))
 }
 
-function earliestActivityDate(activities) {
-  const dates = activities
-    .map((activity) => new Date(activity.startTimeLocal))
-    .filter((date) => !Number.isNaN(date.getTime()))
-  return dates.length ? new Date(Math.min(...dates)) : new Date()
-}
-
+// Gestisce volume bucket label.
 function volumeBucketLabel(date, granularity) {
   if (granularity === 'day') return formatDate(date)
+  if (granularity === 'week') return `Settimana ${weekRangeLabel(localDateKey(date))}`
   if (granularity === 'month') {
     return new Intl.DateTimeFormat('it-IT', {
       month: 'long',
@@ -207,19 +188,19 @@ function volumeBucketLabel(date, granularity) {
   return String(date.getFullYear())
 }
 
-function aggregateVolume(activities, granularity, range) {
-  const now = new Date()
-  const earliest = earliestActivityDate(activities)
-  let start
+// Calcola l'intervallo effettivo dei bucket del grafico Volume di corsa.
+function volumeDateRange(granularity, period, referenceDate = new Date()) {
+  const selectedStart = periodStart(period, referenceDate)
+  let start = startOfDay(selectedStart)
+  if (granularity === 'week') start = beginningOfWeek(selectedStart)
+  if (granularity === 'month') start = beginningOfMonth(selectedStart)
+  if (granularity === 'year') start = beginningOfYear(selectedStart)
+  return { start, end: referenceDate }
+}
 
-  if (granularity === 'day') {
-    start = shiftDays(startOfDay(now), -(Number(range) - 1))
-  } else if (granularity === 'month') {
-    start = range === 'all' ? beginningOfMonth(earliest) : beginningOfMonth(now)
-    if (range !== 'all') start.setMonth(start.getMonth() - (Number(range) - 1))
-  } else {
-    start = beginningOfYear(earliest)
-  }
+// Gestisce aggregate volume.
+function aggregateVolume(activities, granularity, period, range) {
+  const { start, end: now } = range ?? volumeDateRange(granularity, period)
 
   const buckets = []
   const byDate = new Map()
@@ -238,15 +219,21 @@ function aggregateVolume(activities, granularity, range) {
     byDate.set(date, bucket)
 
     if (granularity === 'day') cursor.setDate(cursor.getDate() + 1)
+    if (granularity === 'week') cursor.setDate(cursor.getDate() + 7)
     if (granularity === 'month') cursor.setMonth(cursor.getMonth() + 1)
     if (granularity === 'year') cursor.setFullYear(cursor.getFullYear() + 1)
   }
 
   activities.forEach((activity) => {
     const activityDate = new Date(activity.startTimeLocal)
-    if (Number.isNaN(activityDate.getTime()) || activityDate < start || activityDate > now) return
+    if (
+      Number.isNaN(activityDate.getTime())
+      || activityDate < start
+      || activityDate > now
+    ) return
 
     let bucketDate = startOfDay(activityDate)
+    if (granularity === 'week') bucketDate = beginningOfWeek(activityDate)
     if (granularity === 'month') bucketDate = beginningOfMonth(activityDate)
     if (granularity === 'year') bucketDate = beginningOfYear(activityDate)
     const bucket = byDate.get(localDateKey(bucketDate))
@@ -265,6 +252,7 @@ function aggregateVolume(activities, granularity, range) {
   }))
 }
 
+// Gestisce add trend.
 function addTrend(weeks) {
   const count = weeks.length
   if (count === 0) return { data: [], average: 0 }
@@ -295,11 +283,10 @@ function addTrend(weeks) {
   }
 }
 
-function historyForMetric(activities, metric, months) {
+// Gestisce history for metric.
+function historyForMetric(activities, metric, period) {
   const end = new Date()
-  const rawStart = new Date(end)
-  rawStart.setMonth(rawStart.getMonth() - months)
-  const start = beginningOfWeek(rawStart)
+  const start = beginningOfWeek(periodStart(period, end))
 
   return aggregateWeeks(activities, start, end).map((week) => {
     let value = null
@@ -313,10 +300,12 @@ function historyForMetric(activities, metric, months) {
   })
 }
 
+// Gestisce month label.
 function monthLabel(value) {
   return shortMonth.format(new Date(`${value}T00:00:00`)).replace('.', '')
 }
 
+// Gestisce month ticks.
 function monthTicks(data) {
   let previousMonth = null
   return data.reduce((ticks, point) => {
@@ -330,6 +319,7 @@ function monthTicks(data) {
   }, [])
 }
 
+// Gestisce format metric.
 function formatMetric(metric, value) {
   if (value == null || !Number.isFinite(Number(value))) return '—'
   if (metric === 'pace') return `${formatPaceDecimal(value)} /km`
@@ -337,8 +327,10 @@ function formatMetric(metric, value) {
   return formatDistance(value)
 }
 
+// Gestisce volume dot.
 function VolumeDot({ cx, cy, payload, selectedDate, onSelect }) {
   const selected = payload.date === selectedDate
+  // Gestisce select.
   const select = (event) => {
     event.stopPropagation()
     onSelect(payload.date)
@@ -370,12 +362,13 @@ function VolumeDot({ cx, cy, payload, selectedDate, onSelect }) {
   )
 }
 
+// Gestisce metric modal.
 function MetricModal({ activities, metric, onClose }) {
-  const [months, setMonths] = useState(6)
+  const [period, setPeriod] = useState({ amount: 6, unit: 'month' })
   const definition = metricDefinitions[metric]
   const data = useMemo(
-    () => historyForMetric(activities, metric, months),
-    [activities, metric, months],
+    () => historyForMetric(activities, metric, period),
+    [activities, metric, period],
   )
   const visibleValues = data.map((point) => point.value).filter(Number.isFinite)
   const averageValues = visibleValues
@@ -392,6 +385,7 @@ function MetricModal({ activities, metric, onClose }) {
   const visibleMonthTicks = monthTicks(data)
 
   useEffect(() => {
+    // Gestisce close on escape.
     const closeOnEscape = (event) => {
       if (event.key === 'Escape') onClose()
     }
@@ -403,6 +397,7 @@ function MetricModal({ activities, metric, onClose }) {
     }
   }, [onClose])
 
+  // Gestisce y tick formatter.
   const yTickFormatter = (value) => {
     if (metric === 'pace') return formatPaceDecimal(value)
     if (metric === 'heartRate') return Math.round(value)
@@ -433,40 +428,13 @@ function MetricModal({ activities, metric, onClose }) {
           </button>
         </header>
 
-        <div className="modal-range-control" role="group" aria-label="Intervallo storico">
-          <button
-            type="button"
-            className={months === 1 ? 'active' : ''}
-            aria-pressed={months === 1}
-            onClick={() => setMonths(1)}
-          >
-            Ultimo mese
-          </button>
-          <button
-            type="button"
-            className={months === 2 ? 'active' : ''}
-            aria-pressed={months === 2}
-            onClick={() => setMonths(2)}
-          >
-            Ultimi 2 mesi
-          </button>
-          <button
-            type="button"
-            className={months === 6 ? 'active' : ''}
-            aria-pressed={months === 6}
-            onClick={() => setMonths(6)}
-          >
-            Ultimi 6 mesi
-          </button>
-          <button
-            type="button"
-            className={months === 12 ? 'active' : ''}
-            aria-pressed={months === 12}
-            onClick={() => setMonths(12)}
-          >
-            Ultimo anno
-          </button>
-        </div>
+        <PeriodPicker
+          value={period}
+          onChange={setPeriod}
+          activities={activities}
+          idPrefix={`metric-${metric}-period`}
+          className="modal-period-picker"
+        />
 
         <div className="metric-modal-chart">
           {!hasMetricData ? (
@@ -474,7 +442,7 @@ function MetricModal({ activities, metric, onClose }) {
           ) : (
             <ChartContainer>
               <LineChart data={data} margin={{ top: 22, right: 22, left: 4, bottom: 4 }}>
-                <CartesianGrid vertical={false} stroke="#e1e4df" />
+                <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
                 <XAxis
                   dataKey="date"
                   ticks={visibleMonthTicks}
@@ -543,12 +511,13 @@ function MetricModal({ activities, metric, onClose }) {
   )
 }
 
+// Gestisce analytics.
 function Analytics({ activities }) {
-  const [period, setPeriod] = useState(30)
+  const [period, setPeriod] = useState({ amount: 1, unit: 'month' })
   const [periodOffset, setPeriodOffset] = useState(0)
-  const [alignToMonday, setAlignToMonday] = useState(false)
-  const [volumeGranularity, setVolumeGranularity] = useState('day')
-  const [volumeRange, setVolumeRange] = useState(defaultVolumeRanges.day)
+  const [alignToMonday, setAlignToMonday] = useState(true)
+  const [volumeGranularity, setVolumeGranularity] = useState('week')
+  const [volumePeriod, setVolumePeriod] = useState({ amount: 3, unit: 'month' })
   const [selectedVolumeKey, setSelectedVolumeKey] = useState(null)
   const [showWeeklyAverage, setShowWeeklyAverage] = useState(false)
   const [showWeeklyTrend, setShowWeeklyTrend] = useState(false)
@@ -556,32 +525,9 @@ function Analytics({ activities }) {
 
   const dateRange = useMemo(() => {
     const now = new Date()
-    const today = startOfDay(now)
-
-    if (!alignToMonday) {
-      const endDate = shiftDays(today, -(period * periodOffset))
-      const start = shiftDays(endDate, -(period - 1))
-      return {
-        start,
-        end: periodOffset === 0 ? now : endOfDay(endDate),
-      }
-    }
-
-    const exactCurrentStart = shiftDays(today, -(period - 1))
-    const currentStart = firstMondayOnOrAfter(exactCurrentStart)
-    const currentWeekStart = beginningOfWeek(today)
-    const weeksInBlock = Math.round(
-      (currentWeekStart - currentStart) / (7 * 86400000),
-    ) + 1
-
-    if (periodOffset === 0) return { start: currentStart, end: now }
-
-    const start = shiftDays(currentStart, -(periodOffset * weeksInBlock * 7))
-    const nextBlockStart = shiftDays(
-      currentStart,
-      -((periodOffset - 1) * weeksInBlock * 7),
-    )
-    return { start, end: new Date(nextBlockStart.getTime() - 1) }
+    return alignToMonday
+      ? alignedPeriodRange(period, now, periodOffset)
+      : periodRange(period, periodOffset, now)
   }, [alignToMonday, period, periodOffset])
 
   const filtered = useMemo(
@@ -592,17 +538,23 @@ function Analytics({ activities }) {
     [activities, dateRange],
   )
 
+  const volumeRange = useMemo(
+    () => volumeDateRange(volumeGranularity, volumePeriod),
+    [volumeGranularity, volumePeriod],
+  )
   const volumeAnalysis = useMemo(
-    () => addTrend(aggregateVolume(activities, volumeGranularity, volumeRange)),
-    [activities, volumeGranularity, volumeRange],
+    () => addTrend(aggregateVolume(activities, volumeGranularity, volumePeriod, volumeRange)),
+    [activities, volumeGranularity, volumePeriod, volumeRange],
   )
   const selectedVolume = volumeAnalysis.data.find((point) => point.date === selectedVolumeKey)
     ?? volumeAnalysis.data.at(-1)
   const volumeShowsYears = volumeGranularity === 'month' && volumeAnalysis.data.length > 12
 
+  // Gestisce volume tick formatter.
   const volumeTickFormatter = (value) => {
     const date = new Date(`${value}T00:00:00`)
     if (volumeGranularity === 'day') return formatDate(date, 'short')
+    if (volumeGranularity === 'week') return formatDate(date, 'short')
     if (volumeGranularity === 'year') return String(date.getFullYear())
     const month = shortMonth.format(date).replace('.', '')
     return volumeShowsYears ? `${month} ${String(date.getFullYear()).slice(-2)}` : month
@@ -610,6 +562,7 @@ function Analytics({ activities }) {
 
   const volumeSelectionTitle = {
     day: 'Giorno selezionato',
+    week: 'Settimana selezionata',
     month: 'Mese selezionato',
     year: 'Anno selezionato',
   }[volumeGranularity]
@@ -648,22 +601,25 @@ function Analytics({ activities }) {
     }
   }, [filtered, dateRange])
 
+  // Gestisce select period.
   const selectPeriod = (value) => {
     setPeriod(value)
     setPeriodOffset(0)
   }
 
+  // Gestisce show previous period.
   const showPreviousPeriod = () => {
     setPeriodOffset((value) => value + 1)
   }
 
+  // Gestisce show next period.
   const showNextPeriod = () => {
     setPeriodOffset((value) => Math.max(0, value - 1))
   }
 
+  // Gestisce select volume granularity.
   const selectVolumeGranularity = (value) => {
     setVolumeGranularity(value)
-    setVolumeRange(defaultVolumeRanges[value])
     setSelectedVolumeKey(null)
   }
 
@@ -734,22 +690,15 @@ function Analytics({ activities }) {
         <div>
           <p className="eyebrow">Approfondimenti</p>
           <h1>Le metriche nel tempo.</h1>
-          <p>Esplora il volume e l'andamento delle tue corse nel periodo scelto.</p>
         </div>
         <div className="analytics-period-settings">
-          <div className="period-control analytics-top-period" role="group" aria-label="Periodo di analisi">
-            {periods.map((value) => (
-              <button
-                type="button"
-                key={value}
-                className={period === value ? 'active' : ''}
-                aria-pressed={period === value}
-                onClick={() => selectPeriod(value)}
-              >
-                {value}g
-              </button>
-            ))}
-          </div>
+          <PeriodPicker
+            value={period}
+            onChange={selectPeriod}
+            activities={activities}
+            idPrefix="analytics-period"
+            dateRange={dateRange}
+          />
           <label className="monday-alignment-control">
             <input
               type="checkbox"
@@ -759,7 +708,7 @@ function Analytics({ activities }) {
                 setPeriodOffset(0)
               }}
             />
-            Fai partire il periodo da lunedì
+            {periodAlignmentLabel(period.unit)}
           </label>
         </div>
       </section>
@@ -769,8 +718,8 @@ function Analytics({ activities }) {
           type="button"
           className="date-navigation-button"
           onClick={showPreviousPeriod}
-          aria-label={`Mostra i ${period} giorni precedenti`}
-          title={`Vai indietro di ${period} giorni`}
+          aria-label={`Mostra il periodo precedente di ${periodLabel(period)}`}
+          title={`Vai indietro di ${periodLabel(period)}`}
         >
           ←
         </button>
@@ -784,14 +733,14 @@ function Analytics({ activities }) {
           className="date-navigation-button"
           onClick={showNextPeriod}
           disabled={periodOffset === 0}
-          aria-label={`Mostra i ${period} giorni successivi`}
-          title={periodOffset === 0 ? 'Sei già nel periodo attuale' : `Vai avanti di ${period} giorni`}
+          aria-label={`Mostra il periodo successivo di ${periodLabel(period)}`}
+          title={periodOffset === 0 ? 'Sei già nel periodo attuale' : `Vai avanti di ${periodLabel(period)}`}
         >
           →
         </button>
       </div>
 
-      <section className="period-metrics-grid" aria-label={`Metriche degli ultimi ${period} giorni`}>
+      <section className="period-metrics-grid" aria-label={`Metriche per ${periodLabel(period)}`}>
         {metricCards.map((card) => {
           const content = (
             <>
@@ -828,7 +777,6 @@ function Analytics({ activities }) {
           <div>
             <p className="eyebrow">Volume</p>
             <h2>Volume di corsa</h2>
-            <p>Visualizza i chilometri percorsi per giorno, mese o anno.</p>
           </div>
           <div className="volume-controls">
             <div className="period-control" role="group" aria-label="Raggruppamento del volume">
@@ -844,22 +792,18 @@ function Analytics({ activities }) {
                 </button>
               ))}
             </div>
-            <div className="period-control" role="group" aria-label="Intervallo del volume">
-              {volumeRanges[volumeGranularity].map((option) => (
-                <button
-                  type="button"
-                  key={option.value}
-                  className={volumeRange === option.value ? 'active' : ''}
-                  aria-pressed={volumeRange === option.value}
-                  onClick={() => {
-                    setVolumeRange(option.value)
-                    setSelectedVolumeKey(null)
-                  }}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
+            <PeriodPicker
+              value={volumePeriod}
+              onChange={(value) => {
+                setVolumePeriod(value)
+                setSelectedVolumeKey(null)
+              }}
+              activities={activities}
+              idPrefix="analytics-volume-period"
+              className="volume-period-picker"
+              dateRange={volumeRange}
+              referenceDate={volumeRange.end}
+            />
           </div>
         </div>
 
@@ -912,7 +856,7 @@ function Analytics({ activities }) {
                   if (point) setSelectedVolumeKey(point.date)
                 }}
               >
-                <CartesianGrid vertical={false} stroke="#d8d9d6" />
+                <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
                 <XAxis
                   dataKey="date"
                   tickFormatter={volumeTickFormatter}

@@ -1,15 +1,31 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "framework": null,
+  "framework": "vite",
   "fluid": true,
   "regions": ["fra1"],
-  "installCommand": "npm --prefix frontend ci",
+  "installCommand": "python -m pip install --break-system-packages --disable-pip-version-check -r requirements.txt && npm --prefix frontend install --include=dev --no-audit --no-fund",
   "buildCommand": "npm --prefix frontend run build",
   "outputDirectory": "frontend/dist",
+  "rewrites": [
+    {
+      "source": "/api/(.*)",
+      "destination": "/api"
+    },
+    {
+      "source": "/((?!api/).*)",
+      "destination": "/index.html"
+    }
+  ],
   "functions": {
     "api/index.py": {
       "maxDuration": 300,
       "excludeFiles": "{frontend/**,backend/tests/**,scripts/**,supabase/**,**/*.csv,**/*.db,**/__pycache__/**}"
     }
-  }
+  },
+  "crons": [
+    {
+      "path": "/api/cron/keep-alive",
+      "schedule": "0 8 * * *"
+    }
+  ]
 }
