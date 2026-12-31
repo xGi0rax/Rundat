@@ -25,7 +25,6 @@ function Running({ activities }) {
   return (
     <div className="sports-page">
       <SectionSwitcher
-        eyebrow="Corsa"
         sectionAriaLabel="Seleziona la vista della corsa"
         groupAriaLabel="Vista della corsa"
         options={runningOptions}
@@ -33,11 +32,13 @@ function Running({ activities }) {
         onChange={selectSection}
       />
 
-      {section === 'trends' ? (
-        <Trends activities={activities} />
-      ) : (
-        <Analytics activities={activities} />
-      )}
+      <div key={section} className="view-transition">
+        {section === 'trends' ? (
+          <Trends activities={activities} />
+        ) : (
+          <Analytics activities={activities} />
+        )}
+      </div>
     </div>
   )
 }

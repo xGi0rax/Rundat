@@ -342,25 +342,6 @@ function App() {
         </nav>
       </header>
 
-      <button
-        type="button"
-        className="theme-toggle"
-        role="switch"
-        aria-checked={theme === 'dark'}
-        aria-label={theme === 'dark' ? 'Attiva modalità chiara' : 'Attiva modalità scura'}
-        title={theme === 'dark' ? 'Modalità chiara' : 'Modalità scura'}
-        onClick={() => setTheme((current) => (current === 'dark' ? 'light' : 'dark'))}
-      >
-        <span className="theme-toggle-track" aria-hidden="true">
-          <span className="theme-toggle-symbol theme-toggle-sun">☀</span>
-          <span className="theme-toggle-symbol theme-toggle-moon">☾</span>
-          <span className="theme-toggle-thumb" />
-        </span>
-        <span className="theme-toggle-label">
-          {theme === 'dark' ? 'Tema chiaro' : 'Tema scuro'}
-        </span>
-      </button>
-
       <main id="main-content">
         {(status === 'checking' || status === 'loading') && <StatusPanel type="loading" />}
         {status === 'auth' && <AccessGate message={error} onSubmit={authenticate} />}
@@ -368,36 +349,40 @@ function App() {
         {status === 'success' && data.activities.length === 0 && <StatusPanel type="empty" />}
         {status === 'success' && data.activities.length > 0 && (
           <Suspense fallback={<StatusPanel type="loading" />}>
-            {view === 'dashboard' && (
-              <GeneralDashboard
-                activities={data.activities}
-                syncState={syncState}
-                onSync={syncGarmin}
-              />
-            )}
-            {view === 'sports' && (
-              <Sports
-                sport={sport}
-                onSportChange={selectSport}
-                runningActivities={runningActivities}
-                cyclingActivities={cyclingActivities}
-                syncState={syncState}
-                onSync={syncGarmin}
-              />
-            )}
-            {view === 'profile' && (
-              <Profile
-                summary={data.dashboard}
-                activities={runningActivities}
-                cyclingActivities={cyclingActivities}
-              />
-            )}
-            {view === 'running' && (
-              <Running activities={runningActivities} />
-            )}
-            {view === 'wrapped' && (
-              <Wrapped activities={data.activities} />
-            )}
+            <div key={view} className="view-transition">
+              {view === 'dashboard' && (
+                <GeneralDashboard
+                  activities={data.activities}
+                  syncState={syncState}
+                  onSync={syncGarmin}
+                />
+              )}
+              {view === 'sports' && (
+                <Sports
+                  sport={sport}
+                  onSportChange={selectSport}
+                  runningActivities={runningActivities}
+                  cyclingActivities={cyclingActivities}
+                  syncState={syncState}
+                  onSync={syncGarmin}
+                />
+              )}
+              {view === 'profile' && (
+                <Profile
+                  summary={data.dashboard}
+                  activities={runningActivities}
+                  cyclingActivities={cyclingActivities}
+                  theme={theme}
+                  onThemeChange={setTheme}
+                />
+              )}
+              {view === 'running' && (
+                <Running activities={runningActivities} />
+              )}
+              {view === 'wrapped' && (
+                <Wrapped activities={data.activities} />
+              )}
+            </div>
           </Suspense>
         )}
       </main>

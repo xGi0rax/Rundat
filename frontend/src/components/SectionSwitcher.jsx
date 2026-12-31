@@ -1,31 +1,39 @@
-// Selettore di sezione condiviso tra le viste con sotto-schede (Raggi X e Corsa).
+// Segmented Control compatto stile app nativa con cursore scorrevole animato.
 function SectionSwitcher({
-  eyebrow,
-  title = 'Scegli quali dati visualizzare',
   sectionAriaLabel,
   groupAriaLabel,
   options,
   value,
   onChange,
 }) {
+  const activeIndex = Math.max(
+    0,
+    options.findIndex((option) => option.value === value),
+  )
+
   return (
-    <section className="sport-switcher" aria-label={sectionAriaLabel}>
-      <div className="sport-switcher-copy">
-        <span>{eyebrow}</span>
-        <strong>{title}</strong>
-      </div>
-      <div className="sport-switcher-options" role="group" aria-label={groupAriaLabel}>
+    <section className="segmented-switcher" aria-label={sectionAriaLabel}>
+      <div
+        className="segmented-control"
+        role="group"
+        aria-label={groupAriaLabel}
+        style={{
+          '--segment-count': options.length,
+          '--segment-index': activeIndex,
+        }}
+      >
+        <span className="segmented-thumb" aria-hidden="true" />
         {options.map((option) => {
           const isActive = value === option.value
           return (
             <button
               key={option.value}
               type="button"
-              className={isActive ? 'sport-switcher-button active' : 'sport-switcher-button'}
+              className={isActive ? 'segmented-option active' : 'segmented-option'}
               aria-pressed={isActive}
               onClick={() => onChange(option.value)}
             >
-              <span>{option.label}</span>
+              {option.label}
             </button>
           )
         })}

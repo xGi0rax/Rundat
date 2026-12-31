@@ -27,6 +27,7 @@ function InfoModal({
         aria-labelledby={titleId}
         onMouseDown={(event) => event.stopPropagation()}
       >
+        <span className="sheet-grabber" aria-hidden="true" />
         <header className="info-modal-header">
           <div>
             {eyebrow && <p className="eyebrow">{eyebrow}</p>}

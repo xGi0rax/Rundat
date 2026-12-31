@@ -17,7 +17,6 @@ function Sports({
   return (
     <div className="sports-page">
       <SectionSwitcher
-        eyebrow="Disciplina"
         sectionAriaLabel="Seleziona la disciplina"
         groupAriaLabel="Disciplina visualizzata"
         options={sportOptions}
@@ -25,11 +24,13 @@ function Sports({
         onChange={onSportChange}
       />
 
-      {sport === 'cycling' ? (
-        <Cycling activities={cyclingActivities} />
-      ) : (
-        <Dashboard activities={runningActivities} />
-      )}
+      <div key={sport} className="view-transition">
+        {sport === 'cycling' ? (
+          <Cycling activities={cyclingActivities} />
+        ) : (
+          <Dashboard activities={runningActivities} />
+        )}
+      </div>
     </div>
   )
 }

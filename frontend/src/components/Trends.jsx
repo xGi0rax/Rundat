@@ -448,43 +448,46 @@ function Trends({ activities }) {
             idPrefix="trend-period"
             className="trend-period-picker"
             dateRange={dateRange}
+            alignmentControl={{
+              checked: alignPeriod,
+              onChange: setAlignPeriod,
+              label: periodAlignmentLabel(period.unit, granularity),
+            }}
           />
-          <label className="monday-alignment-control">
-            <input
-              type="checkbox"
-              checked={alignPeriod}
-              onChange={(event) => setAlignPeriod(event.target.checked)}
-            />
-            {periodAlignmentLabel(period.unit, granularity)}
-          </label>
-          <div className="trend-granularity-group">
-            <span className="trend-granularity-label">Raggruppa per</span>
-            <div
-              className="period-control trend-period-control"
-              role="group"
-              aria-label="Raggruppamento dei trend"
-            >
-              {trendGranularities.map((option) => (
-                <button
-                  type="button"
-                  key={option.value}
-                  className={granularity === option.value ? 'active' : ''}
-                  aria-pressed={granularity === option.value}
-                  onClick={() => setGranularity(option.value)}
-                >
-                  {option.label}
-                </button>
-              ))}
+          <div className="trend-options-card">
+            <div className="trend-granularity-group">
+              <span className="trend-granularity-label">Raggruppa per</span>
+              <div
+                className="period-control trend-period-control"
+                role="group"
+                aria-label="Raggruppamento dei trend"
+              >
+                {trendGranularities.map((option) => (
+                  <button
+                    type="button"
+                    key={option.value}
+                    className={granularity === option.value ? 'active' : ''}
+                    aria-pressed={granularity === option.value}
+                    onClick={() => setGranularity(option.value)}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
             </div>
+            <label className="app-toggle-row trend-anomaly-row">
+              <span>Escludi anomalie</span>
+              <input
+                type="checkbox"
+                className="app-toggle-input"
+                checked={excludeEmptyPeriods}
+                onChange={(event) => setExcludeEmptyPeriods(event.target.checked)}
+              />
+              <span className="app-toggle-track" aria-hidden="true">
+                <span className="app-toggle-thumb" />
+              </span>
+            </label>
           </div>
-          <label className="trend-anomaly-toggle">
-            <span>Escludi anomalie</span>
-            <input
-              type="checkbox"
-              checked={excludeEmptyPeriods}
-              onChange={(event) => setExcludeEmptyPeriods(event.target.checked)}
-            />
-          </label>
         </div>
       </section>
 

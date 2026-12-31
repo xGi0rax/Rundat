@@ -884,12 +884,13 @@ export function EffortScatter({ historical, latest }) {
               <span><i className="trend-band" /> Fascia tipica</span>
               {showPareto && <span><i className="pareto" /> Fronte di Pareto</span>}
             </div>
-            <label className="effort-pareto-toggle">
+            <label className={`filter-chip filter-chip-orange${showPareto ? ' active' : ''}`}>
               <input
                 type="checkbox"
                 checked={showPareto}
                 onChange={(event) => setShowPareto(event.target.checked)}
               />
+              <span className="filter-chip-dot" aria-hidden="true" />
               <span>Fronte di Pareto</span>
             </label>
           </div>
@@ -1042,12 +1043,13 @@ export function DistanceEffortScatter({ historical, latest }) {
               <span><i className="trend-band" /> Fascia tipica</span>
               {showPareto && <span><i className="pareto" /> Fronte di Pareto</span>}
             </div>
-            <label className="effort-pareto-toggle">
+            <label className={`filter-chip filter-chip-orange${showPareto ? ' active' : ''}`}>
               <input
                 type="checkbox"
                 checked={showPareto}
                 onChange={(event) => setShowPareto(event.target.checked)}
               />
+              <span className="filter-chip-dot" aria-hidden="true" />
               <span>Fronte di Pareto</span>
             </label>
           </div>

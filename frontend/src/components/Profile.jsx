@@ -39,7 +39,13 @@ function formatPace(value) {
 }
 
 // Gestisce profile.
-function Profile({ summary, activities, cyclingActivities = [] }) {
+function Profile({
+  summary,
+  activities,
+  cyclingActivities = [],
+  theme = 'light',
+  onThemeChange,
+}) {
   const chartData = activities.slice(0, 10).reverse()
   const totalActivities = summary?.totalActivities ?? activities.length
   const totalDistance = summary?.totalDistanceKm
@@ -97,6 +103,27 @@ function Profile({ summary, activities, cyclingActivities = [] }) {
           <h1>Corsa e bici, in sintesi.</h1>
         </div>
       </section>
+
+      {onThemeChange && (
+        <section className="panel settings-card" aria-label="Preferenze aspetto">
+          <div className="settings-row">
+            <div className="settings-row-copy">
+              <strong>Modalità scura</strong>
+              <span>{theme === 'dark' ? 'Tema scuro attivo' : 'Tema chiaro attivo'}</span>
+            </div>
+            <button
+              type="button"
+              className={`ios-switch${theme === 'dark' ? ' checked' : ''}`}
+              role="switch"
+              aria-checked={theme === 'dark'}
+              aria-label={theme === 'dark' ? 'Attiva modalità chiara' : 'Attiva modalità scura'}
+              onClick={() => onThemeChange((current) => (current === 'dark' ? 'light' : 'dark'))}
+            >
+              <span className="ios-switch-thumb" aria-hidden="true" />
+            </button>
+          </div>
+        </section>
+      )}
 
       <section className="dashboard-grid">
         <article className="panel chart-panel">

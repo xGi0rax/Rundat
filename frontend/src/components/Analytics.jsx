@@ -658,18 +658,15 @@ function Analytics({ activities }) {
             activities={activities}
             idPrefix="analytics-period"
             dateRange={dateRange}
-          />
-          <label className="monday-alignment-control">
-            <input
-              type="checkbox"
-              checked={alignToMonday}
-              onChange={(event) => {
-                setAlignToMonday(event.target.checked)
+            alignmentControl={{
+              checked: alignToMonday,
+              onChange: (checked) => {
+                setAlignToMonday(checked)
                 setPeriodOffset(0)
-              }}
-            />
-            {periodAlignmentLabel(period.unit)}
-          </label>
+              },
+              label: periodAlignmentLabel(period.unit),
+            }}
+          />
         </div>
       </section>
 
@@ -785,23 +782,23 @@ function Analytics({ activities }) {
         )}
 
         <div className="weekly-overlays" aria-label="Elementi aggiuntivi del grafico">
-          <label>
+          <label className={`filter-chip${showWeeklyAverage ? ' active' : ''}`}>
             <input
               type="checkbox"
               checked={showWeeklyAverage}
               onChange={(event) => setShowWeeklyAverage(event.target.checked)}
             />
             <span className="overlay-swatch average" aria-hidden="true" />
-            Media del periodo ({formatDistance(volumeAnalysis.average)})
+            <span>Media del periodo ({formatDistance(volumeAnalysis.average)})</span>
           </label>
-          <label>
+          <label className={`filter-chip${showWeeklyTrend ? ' active' : ''}`}>
             <input
               type="checkbox"
               checked={showWeeklyTrend}
               onChange={(event) => setShowWeeklyTrend(event.target.checked)}
             />
             <span className="overlay-swatch trend" aria-hidden="true" />
-            Linea di tendenza
+            <span>Linea di tendenza</span>
           </label>
         </div>
 

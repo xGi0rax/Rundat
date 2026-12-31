@@ -367,7 +367,7 @@ function GeneralDashboard({ activities, syncState, onSync }) {
 
   return (
     <div className="page-stack">
-      <section className="page-heading latest-analysis-heading">
+      <section className="page-heading latest-analysis-heading home-heading">
         <div>
           <p className="eyebrow">Dashboard generale</p>
           <h1>Le ultime attività.</h1>
@@ -375,19 +375,42 @@ function GeneralDashboard({ activities, syncState, onSync }) {
         <div className="dashboard-actions">
           <button
             type="button"
-            className="sync-button"
+            className={`sync-button sync-button--${syncState.status}`}
             onClick={onSync}
             disabled={syncState.status === 'loading'}
+            aria-label={syncState.status === 'loading' ? 'Sincronizzazione in corso' : 'Sincronizza Garmin'}
           >
-            <span
-              className={syncState.status === 'loading' ? 'sync-icon is-spinning' : 'sync-icon'}
-              aria-hidden="true"
-            >
-              ↻
+            <span className="sync-icon-wrap" aria-hidden="true">
+              {syncState.status === 'success' ? (
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M4.5 10.5 8.2 14 15.5 6" />
+                </svg>
+              ) : (
+                <svg
+                  className={syncState.status === 'loading' ? 'is-spinning' : ''}
+                  viewBox="0 0 20 20"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.95"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M16.5 10a6.5 6.5 0 1 1-1.9-4.6L16.5 7.3" />
+                  <path d="M16.5 3.5v3.8h-3.8" />
+                </svg>
+              )}
             </span>
-            {syncState.status === 'loading' ? 'Sincronizzazione…' : 'Sincronizza Garmin'}
+            <span>
+              {syncState.status === 'loading'
+                ? 'Sincronizzo…'
+                : syncState.status === 'success'
+                  ? 'Aggiornato'
+                  : syncState.status === 'error'
+                    ? 'Riprova'
+                    : 'Sincronizza'}
+            </span>
           </button>
-          {syncState.message && (
+          {syncState.message && syncState.status !== 'loading' && (
             <p
               className={`sync-message ${syncState.status}`}
               role={syncState.status === 'error' ? 'alert' : 'status'}
@@ -408,15 +431,12 @@ function GeneralDashboard({ activities, syncState, onSync }) {
         onPrevious={() => setPeriodOffset((offset) => offset + 1)}
         onNext={() => setPeriodOffset((offset) => Math.max(0, offset - 1))}
         canGoNext={periodOffset > 0}
+        alignmentControl={{
+          checked: alignToMonday,
+          onChange: setAlignToMonday,
+          label: periodAlignmentLabel(period.unit),
+        }}
       />
-      <label className="monday-alignment-control">
-        <input
-          type="checkbox"
-          checked={alignToMonday}
-          onChange={(event) => setAlignToMonday(event.target.checked)}
-        />
-        {periodAlignmentLabel(period.unit)}
-      </label>
 
       <section className="general-summary-grid" aria-label="Riepilogo del periodo">
         <article>
