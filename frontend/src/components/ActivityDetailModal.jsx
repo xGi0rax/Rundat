@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import InfoModal from './InfoModal.jsx'
 import { distanceKm, paceMinutes } from '../domain/dashboardAnalysis.js'
 import {
   formatDate,
@@ -20,14 +20,6 @@ function ActivityDetailModal({
   const distance = distanceKm(activity)
   const isRunning = !activity?.activityType || activity.activityType === 'running'
 
-  useEffect(() => {
-    const closeOnEscape = (event) => {
-      if (event.key === 'Escape') onClose()
-    }
-    document.addEventListener('keydown', closeOnEscape)
-    return () => document.removeEventListener('keydown', closeOnEscape)
-  }, [onClose])
-
   const details = [
     ['Distanza', distance > 0 ? formatDistance(distance) : '—'],
     ['Durata', formatDuration(activity.duration)],
@@ -43,34 +35,23 @@ function ActivityDetailModal({
   ]
 
   return (
-    <div className="info-modal-backdrop" onMouseDown={onClose}>
-      <section
-        className="info-modal activity-detail-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        onMouseDown={(event) => event.stopPropagation()}
-      >
-        <header className="info-modal-header">
-          <div>
-            <p className="eyebrow">{eyebrow}</p>
-            <h2 id={titleId}>{activity.activityName || fallbackTitle}</h2>
-            <p>{formatDate(activity.startTimeLocal, 'long')}</p>
+    <InfoModal
+      eyebrow={eyebrow}
+      title={activity.activityName || fallbackTitle}
+      subtitle={formatDate(activity.startTimeLocal, 'long')}
+      titleId={titleId}
+      className="activity-detail-modal"
+      onClose={onClose}
+    >
+      <div className="activity-detail-grid">
+        {details.map(([label, value]) => (
+          <div key={label}>
+            <span>{label}</span>
+            <strong>{value}</strong>
           </div>
-          <button type="button" className="modal-close" onClick={onClose} aria-label="Chiudi">
-            ×
-          </button>
-        </header>
-        <div className="activity-detail-grid">
-          {details.map(([label, value]) => (
-            <div key={label}>
-              <span>{label}</span>
-              <strong>{value}</strong>
-            </div>
-          ))}
-        </div>
-      </section>
-    </div>
+        ))}
+      </div>
+    </InfoModal>
   )
 }
 

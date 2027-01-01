@@ -8,7 +8,7 @@ import { normalizePeriod, periodRange } from '../domain/periods.js'
 
 const weekdayLabels = ['L', 'M', 'M', 'G', 'V', 'S', 'D']
 
-// Gestisce calendar cells.
+// Costruisce le celle giornaliere del calendario degli allenamenti.
 function calendarCells(data, range) {
   const activityDays = new Map()
   data.forEach((item) => {
@@ -56,12 +56,15 @@ function calendarCells(data, range) {
   return cells
 }
 
-// Gestisce il calendario degli allenamenti di corsa.
-function RunningVisualAnalysis({ activities, latest }) {
+// Calendario degli allenamenti di corsa con scala giornaliera del carico.
+function TrainingCalendar({ activities, latest }) {
   const [period, setPeriod] = useState({ amount: 1, unit: 'year' })
   const [selectedActivity, setSelectedActivity] = useState(null)
-  const referenceTime = latest.startTimeLocal
-  const referenceDate = useMemo(() => new Date(referenceTime), [referenceTime])
+  const referenceTime = latest?.startTimeLocal
+  const referenceDate = useMemo(
+    () => (referenceTime ? new Date(referenceTime) : new Date()),
+    [referenceTime],
+  )
   const normalizedPeriod = useMemo(
     () => normalizePeriod(period, activities, referenceDate),
     [activities, period, referenceDate],
@@ -156,4 +159,4 @@ function RunningVisualAnalysis({ activities, latest }) {
   )
 }
 
-export default RunningVisualAnalysis
+export default TrainingCalendar

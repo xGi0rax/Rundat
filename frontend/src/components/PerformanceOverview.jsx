@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Line, LineChart, Tooltip, XAxis, YAxis } from 'recharts'
 import ChartContainer from './ChartContainer.jsx'
+import InfoModal from './InfoModal.jsx'
 import { analyzePerformance } from '../domain/performanceAnalysis.js'
 
 function percent(value) {
@@ -25,35 +26,26 @@ function strainIndicator(value, maximum, type) {
 
 function PerformanceInfoDialog({ title, information, onClose }) {
   return (
-    <div className="info-modal-backdrop" onMouseDown={onClose}>
-      <section
-        className="info-modal activity-detail-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="performance-info-title"
-        onMouseDown={(event) => event.stopPropagation()}
-      >
-        <header className="info-modal-header">
-          <div>
-            <p className="eyebrow">Dettagli indicatore</p>
-            <h2 id="performance-info-title">{title}</h2>
-          </div>
-          <button type="button" className="modal-close" onClick={onClose} aria-label="Chiudi">×</button>
-        </header>
-        <div className="info-modal-content">
-          <h3>Cosa indica</h3>
-          <p>{information.meaning}</p>
-          <h3>Come viene calcolato</h3>
-          <p>{information.calculation}</p>
-          <h3>Come leggerlo</h3>
-          <p>{information.interpretation}</p>
-          <div className="info-caveat">
-            <h3>Limiti</h3>
-            <p>{information.caveat}</p>
-          </div>
+    <InfoModal
+      eyebrow="Dettagli indicatore"
+      title={title}
+      titleId="performance-info-title"
+      className="activity-detail-modal"
+      onClose={onClose}
+    >
+      <div className="info-modal-content">
+        <h3>Cosa indica</h3>
+        <p>{information.meaning}</p>
+        <h3>Come viene calcolato</h3>
+        <p>{information.calculation}</p>
+        <h3>Come leggerlo</h3>
+        <p>{information.interpretation}</p>
+        <div className="info-caveat">
+          <h3>Limiti</h3>
+          <p>{information.caveat}</p>
         </div>
-      </section>
-    </div>
+      </div>
+    </InfoModal>
   )
 }
 

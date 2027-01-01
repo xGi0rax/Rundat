@@ -20,6 +20,10 @@
   --nav-accent: #315e3b;
   --chart-grid: #e1e4df;
   --chart-muted: #9aa49c;
+  --series-latest: #345f9d;
+  --series-orange: #ef5b24;
+  --series-caution: #b45309;
+  --series-dot: #7c8d81;
 }
 
 :root[data-theme="dark"] {
@@ -38,6 +42,10 @@
   --nav-accent: #8dcc98;
   --chart-grid: #343b36;
   --chart-muted: #818b83;
+  --series-latest: #60a5fa;
+  --series-orange: #fb7c4d;
+  --series-caution: #f59e0b;
+  --series-dot: #97a89c;
 }
 
 * {

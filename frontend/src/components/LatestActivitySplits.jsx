@@ -149,13 +149,17 @@ function LatestActivitySplits({ activityId, refreshKey = 0, activityLabel = 'cor
           <p className="eyebrow">Parziali dell’ultima {activityLabel}</p>
           <h2 id={`${sport}-splits-title`}>Split per lap</h2>
           {canExcludeLastLap && (
-            <label className="monday-alignment-control splits-exclude-toggle">
+            <label className="app-toggle-row splits-exclude-toggle">
+              <span>Non considerare ultimo lap</span>
               <input
                 type="checkbox"
+                className="app-toggle-input"
                 checked={excludeLastLap}
                 onChange={(event) => setExcludeLastLap(event.target.checked)}
               />
-              Non considerare ultimo lap
+              <span className="app-toggle-track" aria-hidden="true">
+                <span className="app-toggle-thumb" />
+              </span>
             </label>
           )}
         </div>

@@ -12,9 +12,23 @@ import {
 } from 'recharts'
 import ChartContainer from './ChartContainer.jsx'
 import PeriodPicker from './PeriodPicker.jsx'
-import { beginningOfWeek, localDateKey } from '../utils/dateUtils.js'
+import TrainingCalendar from './TrainingCalendar.jsx'
+import {
+  beginningOfMonth,
+  beginningOfWeek,
+  beginningOfYear,
+  localDateKey,
+  startOfDay,
+} from '../utils/dateUtils.js'
 import { formatDate, formatDistance, formatDuration, formatPaceDecimal } from '../utils/formatters.js'
-import { periodLabel, periodRange, periodStart, shiftPeriod } from '../domain/periods.js'
+import { activityDistanceKm } from '../domain/dashboardAnalysis.js'
+import {
+  alignedPeriodRange,
+  periodAlignmentLabel,
+  periodLabel,
+  periodRange,
+  periodStart,
+} from '../domain/periods.js'
 
 const shortMonth = new Intl.DateTimeFormat('it-IT', { month: 'short' })
 const volumeGranularities = [
@@ -49,71 +63,11 @@ const metricDefinitions = {
   },
 }
 
-// Gestisce start of day.
-function startOfDay(date) {
-  const result = new Date(date)
-  result.setHours(0, 0, 0, 0)
-  return result
-}
-
-// Gestisce beginning of month.
-function beginningOfMonth(date) {
-  const result = startOfDay(date)
-  result.setDate(1)
-  return result
-}
-
-// Gestisce beginning of year.
-function beginningOfYear(date) {
-  const result = startOfDay(date)
-  result.setMonth(0, 1)
-  return result
-}
-
-function periodAlignmentLabel(unit) {
-  if (unit === 'month') return 'Fai partire a inizio mese'
-  if (unit === 'year') return 'Fai partire a inizio anno'
-  return 'Fai partire la settimana da lunedì'
-}
-
-function alignedPeriodRange(period, referenceDate, offset = 0) {
-  const anchor = new Date(referenceDate)
-  if (period.unit === 'week') {
-    const dayFromMonday = (anchor.getDay() + 6) % 7
-    anchor.setDate(anchor.getDate() - dayFromMonday)
-  } else if (period.unit === 'month') {
-    anchor.setDate(1)
-  } else {
-    anchor.setMonth(0, 1)
-  }
-  anchor.setHours(0, 0, 0, 0)
-
-  const unitPeriod = { amount: 1, unit: period.unit }
-  const blockStart = shiftPeriod(
-    anchor,
-    unitPeriod,
-    -((period.amount - 1) + (period.amount * offset)),
-  )
-  const nextBlockStart = shiftPeriod(blockStart, unitPeriod, period.amount)
-  return {
-    start: blockStart,
-    end: offset === 0 ? new Date(referenceDate) : new Date(nextBlockStart.getTime() - 1),
-  }
-}
-
 // Gestisce inclusive calendar days.
 function inclusiveCalendarDays(start, end) {
   const startUtc = Date.UTC(start.getFullYear(), start.getMonth(), start.getDate())
   const endUtc = Date.UTC(end.getFullYear(), end.getMonth(), end.getDate())
   return Math.max(1, Math.round((endUtc - startUtc) / 86400000) + 1)
-}
-
-// Gestisce activity distance km.
-function activityDistanceKm(activity) {
-  const km = Number(activity.km)
-  if (Number.isFinite(km)) return km
-  const metres = Number(activity.distance)
-  return Number.isFinite(metres) ? metres / 1000 : 0
 }
 
 // Gestisce week range label.
@@ -522,6 +476,12 @@ function Analytics({ activities }) {
   const [showWeeklyAverage, setShowWeeklyAverage] = useState(false)
   const [showWeeklyTrend, setShowWeeklyTrend] = useState(false)
   const [openMetric, setOpenMetric] = useState(null)
+  const latestActivity = useMemo(
+    () => [...activities].sort(
+      (first, second) => new Date(second.startTimeLocal) - new Date(first.startTimeLocal),
+    )[0],
+    [activities],
+  )
 
   const dateRange = useMemo(() => {
     const now = new Date()
@@ -698,18 +658,15 @@ function Analytics({ activities }) {
             activities={activities}
             idPrefix="analytics-period"
             dateRange={dateRange}
-          />
-          <label className="monday-alignment-control">
-            <input
-              type="checkbox"
-              checked={alignToMonday}
-              onChange={(event) => {
-                setAlignToMonday(event.target.checked)
+            alignmentControl={{
+              checked: alignToMonday,
+              onChange: (checked) => {
+                setAlignToMonday(checked)
                 setPeriodOffset(0)
-              }}
-            />
-            {periodAlignmentLabel(period.unit)}
-          </label>
+              },
+              label: periodAlignmentLabel(period.unit),
+            }}
+          />
         </div>
       </section>
 
@@ -825,23 +782,23 @@ function Analytics({ activities }) {
         )}
 
         <div className="weekly-overlays" aria-label="Elementi aggiuntivi del grafico">
-          <label>
+          <label className={`filter-chip${showWeeklyAverage ? ' active' : ''}`}>
             <input
               type="checkbox"
               checked={showWeeklyAverage}
               onChange={(event) => setShowWeeklyAverage(event.target.checked)}
             />
             <span className="overlay-swatch average" aria-hidden="true" />
-            Media del periodo ({formatDistance(volumeAnalysis.average)})
+            <span>Media del periodo ({formatDistance(volumeAnalysis.average)})</span>
           </label>
-          <label>
+          <label className={`filter-chip${showWeeklyTrend ? ' active' : ''}`}>
             <input
               type="checkbox"
               checked={showWeeklyTrend}
               onChange={(event) => setShowWeeklyTrend(event.target.checked)}
             />
             <span className="overlay-swatch trend" aria-hidden="true" />
-            Linea di tendenza
+            <span>Linea di tendenza</span>
           </label>
         </div>
 
@@ -939,6 +896,10 @@ function Analytics({ activities }) {
           </div>
         </div>
       </article>
+
+      {latestActivity && (
+        <TrainingCalendar activities={activities} latest={latestActivity} />
+      )}
 
       {openMetric && (
         <MetricModal
