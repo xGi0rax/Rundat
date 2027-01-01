@@ -6293,16 +6293,24 @@ tbody tr:hover {
 
 /* Compact SVG Sync Pill */
 .home-heading {
+  display: flex;
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
   gap: 14px;
 }
 
+.home-heading > div:first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .home-heading .dashboard-actions {
   flex: 0 0 auto;
   justify-items: end;
+  align-items: flex-end;
   width: auto;
+  margin-left: auto;
   gap: 6px;
 }
 
@@ -6688,14 +6696,24 @@ tbody tr:hover {
 
 @media (max-width: 640px) {
   .home-heading {
+    display: flex;
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
+    gap: 12px;
+  }
+
+  .home-heading > div:first-child {
+    flex: 1 1 auto;
+    min-width: 0;
   }
 
   .home-heading .dashboard-actions {
-    width: auto !important;
+    width: auto;
     flex: 0 0 auto;
+    justify-items: end;
+    align-items: flex-end;
+    margin-left: auto;
   }
 
   .period-picker-modern {
