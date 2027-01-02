@@ -55,6 +55,7 @@
 html {
   min-width: 320px;
   background: var(--app-background);
+  scrollbar-gutter: stable;
 }
 
 body {
