@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Bar,
   BarChart,
@@ -360,6 +360,31 @@ function GeneralDashboard({ activities, syncState, onSync }) {
     { key: 'other', title: 'Altri sport', data: monthlyData.other, showDistance: true },
   ].filter(({ data }) => data.current.activities > 0 || data.previous.activities > 0)
 
+  const syncContainerRef = useRef(null)
+  const [dismissedSyncKey, setDismissedSyncKey] = useState(null)
+  const syncMessageKey = syncState.message && syncState.status !== 'loading'
+    ? `${syncState.status}:${syncState.message}`
+    : null
+  const showSyncPopover = Boolean(syncMessageKey && dismissedSyncKey !== syncMessageKey)
+
+  useEffect(() => {
+    if (!showSyncPopover) return undefined
+    const closeOnOutside = (event) => {
+      if (syncContainerRef.current && !syncContainerRef.current.contains(event.target)) {
+        setDismissedSyncKey(syncMessageKey)
+      }
+    }
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') setDismissedSyncKey(syncMessageKey)
+    }
+    document.addEventListener('pointerdown', closeOnOutside)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutside)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [showSyncPopover, syncMessageKey])
+
   const handlePeriodChange = (nextPeriod) => {
     setPeriod(nextPeriod)
     setPeriodOffset(0)
@@ -372,11 +397,14 @@ function GeneralDashboard({ activities, syncState, onSync }) {
           <p className="eyebrow">Dashboard generale</p>
           <h1>Le ultime attività.</h1>
         </div>
-        <div className="dashboard-actions">
+        <div className="dashboard-actions" ref={syncContainerRef}>
           <button
             type="button"
             className={`sync-button sync-button--${syncState.status}`}
-            onClick={onSync}
+            onClick={() => {
+              setDismissedSyncKey(null)
+              onSync()
+            }}
             disabled={syncState.status === 'loading'}
             aria-label={syncState.status === 'loading' ? 'Sincronizzazione in corso' : 'Sincronizza Garmin'}
           >
@@ -410,13 +438,14 @@ function GeneralDashboard({ activities, syncState, onSync }) {
                     : 'Sincronizza'}
             </span>
           </button>
-          {syncState.message && syncState.status !== 'loading' && (
-            <p
-              className={`sync-message ${syncState.status}`}
+          {showSyncPopover && (
+            <div
+              className={`sync-popover ${syncState.status}`}
               role={syncState.status === 'error' ? 'alert' : 'status'}
+              onClick={() => setDismissedSyncKey(syncMessageKey)}
             >
-              {syncState.message}
-            </p>
+              <p>{syncState.message}</p>
+            </div>
           )}
         </div>
       </section>

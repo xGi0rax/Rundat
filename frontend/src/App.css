@@ -6313,12 +6313,101 @@ tbody tr:hover {
 }
 
 .home-heading .dashboard-actions {
+  position: relative;
   flex: 0 0 auto;
   justify-items: end;
   align-items: flex-end;
   width: auto;
   margin-left: auto;
   gap: 6px;
+}
+
+.sync-popover {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: 45;
+  width: min(280px, calc(100vw - 24px));
+  padding: 10px 13px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow: 0 14px 36px rgba(16, 25, 18, 0.24);
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.42;
+  white-space: normal;
+  cursor: pointer;
+  animation: syncPopoverIn 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sync-popover::before {
+  position: absolute;
+  top: -6px;
+  right: 22px;
+  width: 10px;
+  height: 10px;
+  border-top: 1px solid var(--line);
+  border-left: 1px solid var(--line);
+  background: inherit;
+  transform: rotate(45deg);
+  content: '';
+}
+
+.sync-popover p {
+  margin: 0;
+}
+
+.sync-popover.success {
+  border-color: rgba(49, 94, 59, 0.3);
+  color: var(--accent-dark);
+  background: var(--accent-soft);
+}
+
+.sync-popover.success::before {
+  border-top-color: rgba(49, 94, 59, 0.3);
+  border-left-color: rgba(49, 94, 59, 0.3);
+}
+
+:root[data-theme="dark"] .sync-popover.success {
+  border-color: rgba(127, 189, 138, 0.35);
+  color: #e6f4e8;
+  background: #1f3124;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.48);
+}
+
+:root[data-theme="dark"] .sync-popover.success::before {
+  border-top-color: rgba(127, 189, 138, 0.35);
+  border-left-color: rgba(127, 189, 138, 0.35);
+}
+
+.sync-popover.error {
+  border-color: rgba(181, 83, 60, 0.4);
+  color: var(--warning);
+  background: #f7e8e5;
+}
+
+.sync-popover.error::before {
+  border-top-color: rgba(181, 83, 60, 0.4);
+  border-left-color: rgba(181, 83, 60, 0.4);
+}
+
+:root[data-theme="dark"] .sync-popover.error {
+  color: #ffad9b;
+  background: #3a2420;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.48);
+}
+
+@keyframes syncPopoverIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
 .sync-button {
