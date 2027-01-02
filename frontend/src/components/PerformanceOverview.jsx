@@ -3,6 +3,7 @@ import { Bar, BarChart, CartesianGrid, Line, LineChart, Tooltip, XAxis, YAxis } 
 import ChartContainer from './ChartContainer.jsx'
 import InfoModal from './InfoModal.jsx'
 import { analyzePerformance } from '../domain/performanceAnalysis.js'
+import { formatDate } from '../utils/formatters.js'
 
 function percent(value) {
   return value == null ? '—' : `${value > 0 ? '+' : ''}${Math.round(value)}%`
@@ -93,13 +94,17 @@ function PerformanceCard({ title, value, details, information, indicator }) {
   )
 }
 
-function PerformanceOverview({ activities }) {
+function PerformanceOverview({ activities, dateRange = null }) {
   const [showStrainInfo, setShowStrainInfo] = useState(false)
   const analysis = useMemo(
-    () => analyzePerformance(activities),
-    [activities],
+    () => analyzePerformance(activities, 12, new Date(), dateRange),
+    [activities, dateRange],
   )
   const { summary, buckets } = analysis
+  const periodDays = Math.max(1, (summary.weeks || 12) * 7)
+  const periodLabel = summary.range
+    ? `${formatDate(summary.range.start)} – ${formatDate(summary.range.end)}`
+    : `Ultime ${summary.weeks || 12} settimane`
   const loadRatio = summary.chronicLoad > 0 ? summary.latestLoad / summary.chronicLoad : 1
   const loadPosition = Math.max(0, Math.min(100, loadRatio * 50))
   const loadTone = loadRatio < 0.75 || loadRatio > 1.25 ? 'caution' : 'positive'
@@ -116,6 +121,7 @@ function PerformanceOverview({ activities }) {
         <div>
           <p className="eyebrow">Analisi interna</p>
           <h2>Carico e prestazione</h2>
+          <p className="performance-period-subtitle">{periodLabel} ({summary.weeks} {summary.weeks === 1 ? 'settimana' : 'settimane'})</p>
         </div>
       </div>
       <div className="performance-cards">
@@ -149,12 +155,12 @@ function PerformanceOverview({ activities }) {
             `${summary.runLoadShare ?? '—'}% del carico dalla corsa`,
           ]}
           indicator={{
-            position: Math.min(100, (summary.activeDays / (12 * 7)) * 100),
+            position: Math.min(100, (summary.activeDays / periodDays) * 100),
             tone: 'positive',
-            label: `${Math.round((summary.activeDays / (12 * 7)) * 100)}% dei giorni attivi`,
+            label: `${Math.round((summary.activeDays / periodDays) * 100)}% dei giorni attivi`,
           }}
           information={{
-            meaning: 'Descrive la regolarità con cui hai svolto attività nelle ultime 12 settimane.',
+            meaning: 'Descrive la regolarità con cui hai svolto attività nel periodo selezionato.',
             calculation: 'Conta i giorni distinti con almeno una corsa o uscita in bici e calcola la media settimanale delle attività.',
             interpretation: 'Più giorni attivi e una frequenza stabile indicano maggiore continuità.',
             caveat: 'La continuità non valuta la qualità degli allenamenti né stabilisce quanti giorni dovresti allenarti.',
@@ -202,7 +208,7 @@ function PerformanceOverview({ activities }) {
               <p className="eyebrow">Bilanciamento sport</p>
               <h3>Come distribuisci il carico</h3>
             </div>
-            <span>Ultime 12 settimane</span>
+            <span>{periodLabel}</span>
           </div>
           <div className="performance-sport-balance-grid">
             <div className="performance-sport-stat">

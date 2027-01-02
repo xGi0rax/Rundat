@@ -742,7 +742,7 @@ function GeneralDashboard({ activities, syncState, onSync }) {
         )}
       </section>
 
-      <PerformanceOverview activities={activities} />
+      <PerformanceOverview activities={activities} dateRange={currentRange} />
     </div>
   )
 }

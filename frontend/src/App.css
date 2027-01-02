@@ -930,16 +930,33 @@
 }
 
 .comparison-heading {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+  gap: 0;
+}
+
+.comparison-heading-top {
   display: flex;
-  align-items: flex-start;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 8px 12px;
+  min-width: 0;
+  margin-bottom: 8px;
+}
+
+.comparison-heading-top .eyebrow {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
 }
 
 .comparison-heading .comparison-range {
   margin: 9px 0 0;
   color: var(--muted);
   font-size: 0.72rem;
+  line-height: 1.45;
 }
 
 .comparison-heading .comparison-period {
@@ -960,11 +977,11 @@
   margin: 0 0 7px;
   color: var(--ink);
   font-size: 1.3rem;
+  line-height: 1.2;
   letter-spacing: -0.04em;
 }
 
-.comparison-heading p:last-child {
-  max-width: 430px;
+.comparison-description {
   margin: 0;
   color: var(--muted);
   font-size: 0.76rem;
@@ -982,6 +999,7 @@
 }
 
 .comparison-status {
+  flex-shrink: 0;
   gap: 7px;
   padding: 6px 9px;
   font-size: 0.72rem;
@@ -2299,12 +2317,21 @@ button.calendar-day:focus-visible {
 
 .analytics-heading {
   align-items: center;
+  flex-wrap: wrap;
+  gap: 18px 28px;
+}
+
+.analytics-heading > div:first-child {
+  flex: 1 1 260px;
+  min-width: 0;
 }
 
 .analytics-period-settings {
   display: grid;
+  flex: 0 0 auto;
   justify-items: end;
   gap: 10px;
+  max-width: 100%;
 }
 
 .analytics-top-period {
@@ -3206,8 +3233,22 @@ button.calendar-day:focus-visible {
 
 .performance-quality-heading {
   display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 24px;
+  gap: 14px 24px;
+}
+
+.performance-quality-heading > div:first-child {
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.performance-period-subtitle {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .performance-quality-heading h3 {
@@ -3233,26 +3274,40 @@ button.calendar-day:focus-visible {
 }
 
 .performance-quality-summary-compact {
-  grid-template-columns: repeat(3, minmax(160px, 1fr));
-  flex: 1 1 auto;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  flex: 1 1 380px;
+  width: 100%;
+  min-width: 0;
   max-width: 760px;
+  gap: 12px 18px;
 }
 
 .performance-quality-metric {
   display: grid;
-  gap: 5px;
-  min-width: 180px;
+  gap: 6px;
+  min-width: 0;
 }
 
 .performance-quality-metric > div {
   display: flex;
+  align-items: baseline;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
+  min-width: 0;
+}
+
+.performance-quality-metric span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .performance-quality-metric strong {
+  flex: 0 0 auto;
   color: var(--ink);
   font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .performance-quality-meter {
@@ -4005,12 +4060,8 @@ tbody tr:hover {
     padding: 19px 17px;
   }
 
-  .comparison-heading {
-    display: grid;
-  }
-
-  .comparison-status {
-    justify-self: start;
+  .comparison-heading-top {
+    align-items: flex-start;
   }
 
   .info-modal-backdrop {
@@ -6500,6 +6551,7 @@ tbody tr:hover {
 /* Modern Quick-Chip PeriodPicker + Bottom Sheet */
 .period-picker-modern {
   display: grid;
+  flex: 0 0 auto;
   gap: 8px;
   width: fit-content;
   max-width: 100%;

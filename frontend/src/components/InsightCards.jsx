@@ -165,39 +165,39 @@ export function ComparisonChart({
   return (
     <article className="panel comparison-panel">
       <div className="comparison-heading">
-        <div>
+        <div className="comparison-heading-top">
           <p className="eyebrow">{eyebrow}</p>
-          <h2>{title}</h2>
-          <p>{description}</p>
-          {rangeLabel && (
-            <p className="comparison-range">
-              <strong>Range analizzato:</strong> {rangeLabel}
-            </p>
-          )}
-          {periodLabel && (
-            <p className={rangeLabel ? 'comparison-range comparison-period' : 'comparison-range'}>
-              <strong>Periodo analizzato:</strong> {periodLabel}
-            </p>
+          {hasComparison && (
+            <span className={`comparison-status ${status.tone}`}>
+              <span>
+                {status.label} {Math.abs(status.improvement).toLocaleString('it-IT', {
+                  minimumFractionDigits: 1,
+                  maximumFractionDigits: 1,
+                })}%
+              </span>
+              <button
+                type="button"
+                className="comparison-info-button"
+                onClick={() => setShowInfo(true)}
+                aria-label={`Informazioni sul confronto ${title}`}
+                title="Come viene calcolato"
+              >
+                i
+              </button>
+            </span>
           )}
         </div>
-        {hasComparison && (
-          <span className={`comparison-status ${status.tone}`}>
-            <span>
-              {status.label} {Math.abs(status.improvement).toLocaleString('it-IT', {
-                minimumFractionDigits: 1,
-                maximumFractionDigits: 1,
-              })}%
-            </span>
-            <button
-              type="button"
-              className="comparison-info-button"
-              onClick={() => setShowInfo(true)}
-              aria-label={`Informazioni sul confronto ${title}`}
-              title="Come viene calcolato"
-            >
-              i
-            </button>
-          </span>
+        <h2>{title}</h2>
+        <p className="comparison-description">{description}</p>
+        {rangeLabel && (
+          <p className="comparison-range">
+            <strong>Range analizzato:</strong> {rangeLabel}
+          </p>
+        )}
+        {periodLabel && (
+          <p className={rangeLabel ? 'comparison-range comparison-period' : 'comparison-range'}>
+            <strong>Periodo analizzato:</strong> {periodLabel}
+          </p>
         )}
       </div>
 

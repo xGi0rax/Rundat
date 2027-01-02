@@ -38,12 +38,18 @@ function formatBucketLabel(date) {
   return date.toLocaleDateString('it-IT', { day: '2-digit', month: 'short' }).replace('.', '')
 }
 
-export function analyzePerformance(activities, weeks = 12, now = new Date()) {
-  const end = new Date(now)
+export function analyzePerformance(activities, weeks = 12, now = new Date(), customRange = null) {
+  const hasCustomRange = Boolean(customRange?.start && customRange?.end)
+  const end = hasCustomRange ? new Date(customRange.end) : new Date(now)
   end.setHours(23, 59, 59, 999)
-  const start = beginningOfWeek(new Date(end.getFullYear(), end.getMonth(), end.getDate() - ((weeks - 1) * 7)))
+  const start = hasCustomRange
+    ? beginningOfWeek(customRange.start)
+    : beginningOfWeek(new Date(end.getFullYear(), end.getMonth(), end.getDate() - ((weeks - 1) * 7)))
+  const weekCount = hasCustomRange
+    ? Math.max(1, Math.floor((beginningOfWeek(end) - start) / (7 * 86400000)) + 1)
+    : weeks
   const buckets = []
-  for (let index = 0; index < weeks; index += 1) {
+  for (let index = 0; index < weekCount; index += 1) {
     const date = new Date(start)
     date.setDate(start.getDate() + index * 7)
     buckets.push({
@@ -182,14 +188,16 @@ export function analyzePerformance(activities, weeks = 12, now = new Date()) {
       return result
     }),
     summary: {
+      weeks: weekCount,
+      range: { start, end },
       latestLoad: latest?.load || 0,
       chronicLoad: latest?.chronicLoad || 0,
       loadChange: previous?.load ? ((latest.load - previous.load) / previous.load) * 100 : null,
       totalLoad: Math.round(totalLoad),
       runLoadShare: totalLoad ? Math.round((runLoad / totalLoad) * 100) : null,
       activeDays: values.reduce((sum, item) => sum + item.activeDays, 0),
-      averageActivities: Number((values.reduce((sum, item) => sum + item.runs + item.cycling, 0) / weeks).toFixed(1)),
-      averageActiveDays: Number((values.reduce((sum, item) => sum + item.activeDays, 0) / weeks).toFixed(1)),
+      averageActivities: Number((values.reduce((sum, item) => sum + item.runs + item.cycling, 0) / weekCount).toFixed(1)),
+      averageActiveDays: Number((values.reduce((sum, item) => sum + item.activeDays, 0) / weekCount).toFixed(1)),
       consecutiveActiveWeeks,
       inactiveWeeks: values.filter((item) => item.activeDays === 0).length,
       runningActivities: values.reduce((sum, item) => sum + item.runs, 0),

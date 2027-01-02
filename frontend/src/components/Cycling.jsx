@@ -84,28 +84,28 @@ function ComparisonCard({
   return (
     <article className="panel comparison-panel cycling-comparison-panel">
       <div className="comparison-heading">
-        <div>
+        <div className="comparison-heading-top">
           <p className="eyebrow">{eyebrow}</p>
-          <h2>{title}</h2>
-          <p>{description}</p>
-          {rangeLabel && (
-            <p className="comparison-range">
-              <strong>Range analizzato:</strong> {rangeLabel}
-            </p>
-          )}
-          {periodLabel && (
-            <p className={rangeLabel ? 'comparison-range comparison-period' : 'comparison-range'}>
-              <strong>Periodo analizzato:</strong> {periodLabel}
-            </p>
+          {hasComparison && (
+            <span className={`comparison-status ${status.tone}`}>
+              {status.label} {Math.abs(status.improvement).toLocaleString('it-IT', {
+                minimumFractionDigits: 1,
+                maximumFractionDigits: 1,
+              })}%
+            </span>
           )}
         </div>
-        {hasComparison && (
-          <span className={`comparison-status ${status.tone}`}>
-            {status.label} {Math.abs(status.improvement).toLocaleString('it-IT', {
-              minimumFractionDigits: 1,
-              maximumFractionDigits: 1,
-            })}%
-          </span>
+        <h2>{title}</h2>
+        <p className="comparison-description">{description}</p>
+        {rangeLabel && (
+          <p className="comparison-range">
+            <strong>Range analizzato:</strong> {rangeLabel}
+          </p>
+        )}
+        {periodLabel && (
+          <p className={rangeLabel ? 'comparison-range comparison-period' : 'comparison-range'}>
+            <strong>Periodo analizzato:</strong> {periodLabel}
+          </p>
         )}
       </div>
 
