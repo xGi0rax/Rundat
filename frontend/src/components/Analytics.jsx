@@ -378,7 +378,7 @@ function MetricModal({ activities, metric, onClose }) {
             <p>{definition.description}</p>
           </div>
           <button className="modal-close" type="button" onClick={onClose} aria-label="Chiudi">
-            x
+            ×
           </button>
         </header>
 
@@ -395,7 +395,7 @@ function MetricModal({ activities, metric, onClose }) {
             <p className="chart-empty">Nessun dato disponibile per questo intervallo.</p>
           ) : (
             <ChartContainer>
-              <LineChart data={data} margin={{ top: 22, right: 22, left: 4, bottom: 4 }}>
+              <LineChart data={data} margin={{ top: 22, right: 4, left: 4, bottom: 4 }}>
                 <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
                 <XAxis
                   dataKey="date"
@@ -409,7 +409,7 @@ function MetricModal({ activities, metric, onClose }) {
                   tickFormatter={yTickFormatter}
                   tickLine={false}
                   axisLine={false}
-                  width={metric === 'pace' ? 48 : 58}
+                  width={metric === 'pace' ? 44 : 46}
                   ticks={metric === 'longest' && visibleMilestones.length
                     ? [0, ...visibleMilestones]
                     : undefined}
